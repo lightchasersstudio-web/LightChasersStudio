@@ -14,6 +14,16 @@ describe("describeActivity", () => {
       "Deleted a booking · BK-2026-575AAF",
     );
     expect(describeActivity("settings.profile", {})).toBe("Updated the studio profile");
+    expect(describeActivity("employee.delete", { name: "Rieanbob" })).toBe(
+      "Deleted an employee · Rieanbob",
+    );
+    expect(describeActivity("employee.restore", {})).toBe("Restored an employee");
+  });
+
+  it("never shows a raw action code for one without a label", () => {
+    expect(describeActivity("contribution_settings.some_new_thing", {})).toBe(
+      "Contribution settings: some new thing",
+    );
   });
 });
 

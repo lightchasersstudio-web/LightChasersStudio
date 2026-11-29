@@ -35,6 +35,18 @@ describe("payrollYears", () => {
     ]);
     expect(years[0]!.months.map((m) => m.month)).toEqual(["2026-10", "2026-11"]);
   });
+
+  it("leaves out cut-offs that haven't started yet", () => {
+    const now = payrollYears(
+      [
+        { start: "2026-11-16", payslips: [slip(500)] },
+        { start: "2026-12-16", payslips: [slip(-662.5, 0, 662.5)] },
+      ],
+      "2026-11-29",
+    );
+    expect(now.flatMap((y) => y.months.map((m) => m.month))).toEqual(["2026-11"]);
+    expect(now[0]!.netCents).toBe(50_000);
+  });
 });
 
 describe("payrollDays", () => {

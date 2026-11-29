@@ -7,10 +7,10 @@ import { PolaroidSlideshow } from "@/components/public/polaroid-slideshow";
 import { Reveal } from "@/components/shared/reveal";
 import { Sparkle } from "@/components/shared/sparkle";
 import { Button } from "@/components/ui/button";
-import { formatWorkshopDays, workshopDays, workshopPrices } from "@/lib/booking/workshop";
+import { WorkshopPromoPrice } from "@/components/public/workshop-promo-price";
+import { formatWorkshopDays, workshopDays } from "@/lib/booking/workshop";
 import { publicImageUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import { formatPeso } from "@/lib/utils/money";
 import { parseWorkshopSlides } from "@/lib/validations/workshop-slides";
 import type { PublicPhoto, PublicService } from "@/server/queries/public";
 
@@ -48,11 +48,6 @@ export function WorkshopPromo({
         })),
       ];
   const back = chosen.length ? chosen.at(-1) : photos.at(-1);
-  // The workshop's main (Regular) price, even while Regular is switched off
-  // (owner's choice 2026-10-30); hidden when every category is off (paused).
-  const priceCents = Object.values(workshopPrices(workshop)).some((c) => c !== null)
-    ? workshop.price_cents
-    : null;
   // The admin sets the date; until then the banner teases it.
   const days = formatWorkshopDays(workshopDays(workshop));
   const when = days[0] ?? null;
@@ -120,16 +115,7 @@ export function WorkshopPromo({
                 <ArrowRightIcon aria-hidden />
               </Link>
             </Button>
-            {priceCents !== null && (
-              <p>
-                <span className="font-heading text-2xl font-semibold">
-                  {formatPeso(priceCents)}
-                </span>
-                {vatPercent > 0 && (
-                  <span className="ml-1.5 text-sm text-primary-foreground/80">+ VAT</span>
-                )}
-              </p>
-            )}
+            <WorkshopPromoPrice workshop={workshop} vatPercent={vatPercent} />
           </div>
         </div>
 

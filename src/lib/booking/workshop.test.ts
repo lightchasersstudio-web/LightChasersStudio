@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attendeesCents,
+  bannerPrice,
   defaultCategory,
   earlyBirdOpening,
   formatEarlyBirdUntil,
@@ -190,5 +191,55 @@ describe("workshopDays", () => {
       }),
     ).toEqual([{ startsAt: "2026-11-14T05:00:00.000Z", endsAt: "2026-11-14T09:30:00.000Z" }]);
     expect(workshopDays({ workshop_starts_at: null, workshop_ends_at: null })).toEqual([]);
+  });
+});
+
+describe("bannerPrice", () => {
+  const w = {
+    price_cents: 500_000,
+    workshop_regular_enabled: true,
+    workshop_early_bird_enabled: true,
+    workshop_early_bird_price_cents: 400_000,
+    workshop_early_bird_until: "2026-12-31",
+    workshop_early_bird_seats: null,
+    workshop_student_enabled: true,
+    workshop_student_price_cents: 400_000,
+  };
+  const dec = new Date("2026-12-01T04:00:00Z");
+  const feb = new Date("2027-02-01T04:00:00Z");
+
+  it("leads with the cheapest price on offer today, naming who gets it", () => {
+    expect(bannerPrice(w, dec)).toEqual({
+      regular: 500_000,
+      from: 400_000,
+      labels: ["early bird", "student"],
+    });
+  });
+
+  it("drops early bird after its last day", () => {
+    expect(bannerPrice({ ...w, workshop_student_enabled: false }, feb)).toEqual({
+      regular: 500_000,
+      from: null,
+      labels: [],
+    });
+    expect(bannerPrice(w, feb)?.labels).toEqual(["student"]);
+  });
+
+  it("keeps the Regular price as the reference even while Regular is off", () => {
+    expect(bannerPrice({ ...w, workshop_regular_enabled: false }, dec)?.regular).toBe(500_000);
+  });
+
+  it("is null while sign-up is paused (every category off)", () => {
+    expect(
+      bannerPrice(
+        {
+          ...w,
+          workshop_regular_enabled: false,
+          workshop_early_bird_enabled: false,
+          workshop_student_enabled: false,
+        },
+        dec,
+      ),
+    ).toBeNull();
   });
 });

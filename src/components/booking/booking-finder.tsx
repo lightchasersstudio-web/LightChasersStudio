@@ -148,7 +148,8 @@ function BookingFinder() {
                 placeholder="Reference or email"
                 aria-describedby={hintId}
                 aria-invalid={state.kind === "error" || undefined}
-                className="h-11 w-full rounded-full border border-input bg-background pr-4 pl-10 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm"
+                className="h-11 w-full rounded-full border border-input bg-background pr-4 pl-10 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20 sm:text-sm"
+                // Focused as soon as the pop-up opens: a terracotta ring there read as an error.
               />
             </label>
             <Button type="submit" className="h-11 shrink-0" disabled={pending}>

@@ -26,6 +26,7 @@ import { RevealItem, RevealList } from "@/components/shared/reveal";
 import { Sparkle } from "@/components/shared/sparkle";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { gmailConfigured } from "@/lib/email/send";
 import { paymentsMockEnabled } from "@/lib/payments/mock";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TZ, businessToday, manilaDate, manilaTime } from "@/lib/utils/business-date";
@@ -44,15 +45,20 @@ const QUICK_ACTIONS: { href: string; label: string; icon: LucideIcon; external?:
 ];
 
 export default function AdminDashboardPage() {
+  // sendEmail uses Gmail whenever it is set up, even in trial mode.
+  const gmail = gmailConfigured();
   return (
     <div className="space-y-8">
       {paymentsMockEnabled() && (
         <p className="flex flex-wrap items-center gap-2 rounded-2xl border border-terracotta bg-blush px-4 py-3 text-sm text-terracotta-ink">
           <FlaskConicalIcon className="size-4 shrink-0" aria-hidden />
-          <strong>Trial mode:</strong> payments are pretend and emails aren&apos;t sent.
-          <Link href="/admin/trial-emails" className="font-semibold underline underline-offset-4">
-            See the emails
-          </Link>
+          <strong>Trial mode:</strong> payments are pretend
+          {gmail ? ", but emails really go out from the studio Gmail." : " and emails aren't sent."}
+          {!gmail && (
+            <Link href="/admin/trial-emails" className="font-semibold underline underline-offset-4">
+              See the emails
+            </Link>
+          )}
         </p>
       )}
       <section className="relative overflow-hidden rounded-3xl border bg-accent/60 p-6 md:p-10">

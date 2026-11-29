@@ -3,6 +3,7 @@ import "server-only";
 import { cutoffFor } from "@/lib/payroll/cutoff";
 import { payrollDays, payrollYears, type DayTotal, type YearTotal } from "@/lib/payroll/history";
 import { createClient } from "@/lib/supabase/server";
+import { businessToday } from "@/lib/utils/business-date";
 
 /**
  * Every saved payroll, added up by year and month (RLS: admins only; callers
@@ -16,7 +17,10 @@ export async function getPayrollYears(): Promise<YearTotal[]> {
     .select("period_start, payslips(net_pay, gross_pay, total_deductions)")
     .order("period_start");
   if (error) throw error;
-  return payrollYears(data.map((p) => ({ start: p.period_start, payslips: p.payslips })));
+  return payrollYears(
+    data.map((p) => ({ start: p.period_start, payslips: p.payslips })),
+    businessToday(),
+  );
 }
 
 /**

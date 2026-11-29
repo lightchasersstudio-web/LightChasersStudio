@@ -113,7 +113,7 @@ function DayRow({ day, form }: { day: number; form: Form }) {
                   <Input
                     type="time"
                     aria-label={`${name} opens`}
-                    className="min-w-0 flex-1 lg:w-36 lg:flex-none"
+                    className="min-w-0 flex-1 max-sm:px-3 lg:w-36 lg:flex-none max-sm:[&::-webkit-calendar-picker-indicator]:hidden"
                     aria-invalid={Boolean(errs?.start)}
                     {...form.register(`days.${day}.windows.${i}.start`)}
                   />
@@ -123,7 +123,7 @@ function DayRow({ day, form }: { day: number; form: Form }) {
                   <Input
                     type="time"
                     aria-label={`${name} closes`}
-                    className="min-w-0 flex-1 lg:w-36 lg:flex-none"
+                    className="min-w-0 flex-1 max-sm:px-3 lg:w-36 lg:flex-none max-sm:[&::-webkit-calendar-picker-indicator]:hidden"
                     aria-invalid={Boolean(errs?.end)}
                     {...form.register(`days.${day}.windows.${i}.end`)}
                   />

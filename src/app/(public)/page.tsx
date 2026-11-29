@@ -251,7 +251,13 @@ export default async function HomePage() {
               stagger={0.1}
             >
               {highlights.map((photo, i) => (
-                <RevealItem key={photo.id}>
+                <RevealItem
+                  key={photo.id}
+                  // Odd count (e.g. 3): drop the last on 2-column screens so none sits alone.
+                  className={cn(
+                    highlights.length % 2 === 1 && i === highlights.length - 1 && "max-lg:hidden",
+                  )}
+                >
                   <div
                     className={cn(
                       i % 2 ? "rotate-1" : "-rotate-1",

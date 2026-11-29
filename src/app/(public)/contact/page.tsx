@@ -189,7 +189,18 @@ export default async function ContactPage() {
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm text-muted-foreground">{label}</span>
-                      <span className="block font-semibold break-words">{value}</span>
+                      <span className="block font-semibold break-words">
+                        {/* Let an email wrap at the @ instead of mid-word ("…@gmai / l.com"). */}
+                        {value.includes("@") ? (
+                          <>
+                            {value.slice(0, value.indexOf("@"))}
+                            <wbr />
+                            {value.slice(value.indexOf("@"))}
+                          </>
+                        ) : (
+                          value
+                        )}
+                      </span>
                       <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-terracotta-ink">
                         {action}
                         <ArrowUpRightIcon className="size-3.5" aria-hidden />

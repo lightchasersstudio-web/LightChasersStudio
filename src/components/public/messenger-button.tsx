@@ -5,20 +5,18 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { MessengerIcon } from "@/components/shared/messenger-icon";
-import { cn } from "@/lib/utils";
 
 const GREETED_KEY = "lcs:messenger-greeted";
 
 /**
- * Floating "chat on Messenger" bubble on every public page. A small greeting
- * pops up once per visit after a few seconds. On phones it sits above the
- * "Book now" bar so the two never overlap, and steps aside while the client is
- * typing in a form (it would cover the field and the keyboard) and on pages with
- * the booking wizard (it would cover the calendar; the footer still has the link).
+ * Floating "chat on Messenger" bubble on wider screens. A small greeting pops
+ * up once per visit after a few seconds (remembered as soon as it shows, so it
+ * doesn't come back on every page). Phones don't get the bubble: it covered
+ * content and buttons, so Messenger lives in the "Book now" bar there
+ * (mobile-book-bar.tsx), and the footer and Contact page keep their links.
  */
 export function MessengerButton({ href, businessName }: { href: string; businessName: string }) {
   const [greeting, setGreeting] = useState(false);
-  const typing = useTyping();
 
   useEffect(() => {
     let greeted = false;
@@ -27,30 +25,22 @@ export function MessengerButton({ href, businessName }: { href: string; business
     } catch {
       // Storage blocked (private mode): just greet.
     }
-    // Phones: no pop-up greeting, it would sit on top of the page (and the booking form).
     if (greeted || !window.matchMedia("(min-width: 768px)").matches) return;
-    const id = window.setTimeout(() => setGreeting(true), 6000);
+    const id = window.setTimeout(() => {
+      setGreeting(true);
+      remember();
+    }, 6000);
     return () => window.clearTimeout(id);
   }, []);
 
   function dismiss() {
     setGreeting(false);
-    try {
-      sessionStorage.setItem(GREETED_KEY, "1");
-    } catch {
-      // Ignore: the greeting may show again on the next page, which is fine.
-    }
+    remember();
   }
 
   return (
     <MotionConfig reducedMotion="user">
-      <div
-        className={cn(
-          "fixed right-4 bottom-[5.25rem] z-30 flex flex-col items-end gap-3 transition-opacity md:right-6 md:bottom-6",
-          typing && "max-md:pointer-events-none max-md:opacity-0",
-          "max-md:[body:has([data-booking-wizard])_&]:hidden",
-        )}
-      >
+      <div className="fixed right-6 bottom-6 z-30 flex flex-col items-end gap-3 max-md:hidden">
         <AnimatePresence>
           {greeting && (
             <motion.div
@@ -87,7 +77,7 @@ export function MessengerButton({ href, businessName }: { href: string; business
           transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.8 }}
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.94 }}
-          className="group relative flex h-14 items-center gap-2 rounded-full bg-primary pr-4 pl-4 text-primary-foreground shadow-[0_12px_28px_-10px_rgb(43_58_56/0.6)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:pr-5"
+          className="group relative flex h-14 items-center gap-2 rounded-full bg-primary pr-5 pl-4 text-primary-foreground shadow-[0_12px_28px_-10px_rgb(43_58_56/0.6)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           {/* Gentle ping so the bubble gets noticed, without being loud. */}
           <span
@@ -95,7 +85,7 @@ export function MessengerButton({ href, businessName }: { href: string; business
             aria-hidden
           />
           <MessengerIcon className="size-6" />
-          <span className="text-sm font-semibold max-md:sr-only">Chat with us</span>
+          <span className="text-sm font-semibold">Chat with us</span>
           <span className="sr-only"> on Messenger (opens in a new tab)</span>
         </motion.a>
       </div>
@@ -103,20 +93,11 @@ export function MessengerButton({ href, businessName }: { href: string; business
   );
 }
 
-/** True while a text field, select or text area has focus. */
-function useTyping() {
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const isField = (el: EventTarget | null) =>
-      el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]");
-    const onIn = (e: FocusEvent) => setTyping(isField(e.target));
-    const onOut = (e: FocusEvent) => setTyping(isField(e.relatedTarget));
-    document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
-    return () => {
-      document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
-    };
-  }, []);
-  return typing;
+/** Greet once per visit. */
+function remember() {
+  try {
+    sessionStorage.setItem(GREETED_KEY, "1");
+  } catch {
+    // Ignore: the greeting may show again on the next page, which is fine.
+  }
 }

@@ -1,6 +1,14 @@
 "use client";
 
-import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon, ImagesIcon, XIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  CameraIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExpandIcon,
+  ImagesIcon,
+  XIcon,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -30,6 +38,10 @@ export function PortfolioGallery({ photos }: { photos: PublicPhoto[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const visible = filter === "all" ? photos : photos.filter((p) => p.category === filter);
   const filters = SERVICE_CATEGORIES.filter((c) => photos.some((p) => p.category === c.value));
+  // Grid cells used (upright photos take two), and how many are left empty in
+  // the last row with 2 and with 3 columns.
+  const cells = visible.reduce((n, p) => n + (isUpright(p) ? 2 : 1), 0);
+  const gaps = { two: (2 - (cells % 2)) % 2, three: (3 - (cells % 3)) % 3 };
 
   if (photos.length === 0) {
     return (
@@ -106,6 +118,34 @@ export function PortfolioGallery({ photos }: { photos: PublicPhoto[] }) {
               </button>
             </li>
           ))}
+          {/* Fill the last row's empty cells (2 columns on phones, 3 on wide screens)
+              with a "book" tile, so the wall never ends on a lonely photo. */}
+          {(gaps.two > 0 || gaps.three > 0) && (
+            <li
+              className={cn(
+                gaps.two === 0 && "max-lg:hidden",
+                gaps.three === 0 && "lg:hidden",
+                gaps.three === 2 && "lg:col-span-2",
+              )}
+            >
+              <Link
+                href="/services"
+                className="group flex size-full flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-terracotta/40 bg-blush/60 p-4 text-center transition-colors hover:border-terracotta hover:bg-blush focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <CameraIcon className="size-6 text-terracotta-ink" aria-hidden />
+                <span className="font-script text-2xl leading-tight text-terracotta-ink">
+                  your story next?
+                </span>
+                <span className="inline-flex items-center gap-1 text-sm font-semibold">
+                  See packages
+                  <ArrowRightIcon
+                    className="size-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </span>
+              </Link>
+            </li>
+          )}
         </ul>
       </div>
 
