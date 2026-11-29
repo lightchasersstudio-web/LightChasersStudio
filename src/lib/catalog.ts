@@ -37,20 +37,24 @@ export function categoryLabel(value: ServiceCategory): string {
  * How a package is scheduled (`services.booking_category`, owner decision
  * 2026-11-06). The database enforces it (assert_schedule); this is the wording.
  */
+/** `rule` is the short badge text in the services list (the label alone didn't say what it does). */
 export const BOOKING_CATEGORIES = [
   {
     value: "studio",
     label: "Studio",
+    rule: "Studio · one at a time",
     hint: "One studio session at a time, back to back.",
   },
   {
     value: "outside",
     label: "Outside event",
+    rule: "Outside · one per day",
     hint: "One per day (weddings, prenups). Can run while a studio session is on.",
   },
   {
     value: "excluded",
     label: "No scheduling rules",
+    rule: "No limits",
     hint: "Never blocks anything and is never blocked (e.g. the Photobooth).",
   },
 ] as const;

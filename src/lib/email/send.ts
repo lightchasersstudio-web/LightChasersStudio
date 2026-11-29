@@ -22,6 +22,12 @@ export type Email = {
 
 let gmail: Transporter | undefined;
 
+/** True when emails go out through the studio Gmail, which happens even in trial mode. */
+export function gmailConfigured(): boolean {
+  const { GMAIL_USER, GMAIL_APP_PASSWORD } = getServerEnv();
+  return Boolean(GMAIL_USER && GMAIL_APP_PASSWORD);
+}
+
 /**
  * Sends through the studio Gmail (app password) when set, else Resend. Gmail
  * also sends in trial mode, so pretend payments email real inboxes. Never

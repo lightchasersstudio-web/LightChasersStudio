@@ -154,7 +154,12 @@ export function SalesReport({
           Booking totals (with add-ons and VAT) by shoot date, for bookings that are paid, confirmed
           or done. Hover or tap a bar for details.
         </p>
-        <MonthlyChart key={range} months={current} />
+        {current.some((m) => m.salesCents > 0) ? (
+          <MonthlyChart key={range} months={current} />
+        ) : (
+          // A chart of empty bars is mostly white space; say so like the cards below.
+          <Empty>No sales in these months yet. The chart fills in as bookings are paid.</Empty>
+        )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

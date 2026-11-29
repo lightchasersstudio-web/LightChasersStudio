@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { MobileBookBar } from "@/components/public/mobile-book-bar";
 import { WorkshopButton } from "@/components/public/workshop-button";
 import { HideAfter } from "@/components/shared/hide-after";
-import { getActiveWorkshop } from "@/server/queries/public";
+import { messengerUrl } from "@/lib/utils/social";
+import { getActiveWorkshop, getPublicSettings } from "@/server/queries/public";
 
 /** The floating "Workshop" pill (wider screens), shown while a workshop is active and not over. */
 export async function SiteWorkshop() {
@@ -18,12 +19,13 @@ export async function SiteWorkshop() {
   ) : null;
 }
 
-/** The phone "Book now" bar, which also links to an active workshop. */
+/** The phone "Book now" bar, which also links to an active workshop and to Messenger. */
 export async function SiteBookBar() {
-  const workshop = await getActiveWorkshop();
+  const [workshop, settings] = await Promise.all([getActiveWorkshop(), getPublicSettings()]);
   return (
     <MobileBookBar
       workshop={workshop ? { name: workshop.name, endsAt: workshop.workshop_ends_at } : null}
+      messengerHref={messengerUrl(settings.facebook_url)}
     />
   );
 }

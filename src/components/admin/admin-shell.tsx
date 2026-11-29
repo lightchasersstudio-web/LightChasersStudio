@@ -156,7 +156,7 @@ function SidebarContent({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 py-5">
+      <div className="px-5 py-5 pointer-fine:py-3">
         <Link
           href="/admin"
           onClick={onNavigate}
@@ -167,7 +167,10 @@ function SidebarContent({
       </div>
       <MotionConfig reducedMotion="user">
         {/* Scrolls on short screens so every item stays reachable. */}
-        <nav aria-label="Admin" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-2">
+        <nav
+          aria-label="Admin"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-2 pointer-fine:space-y-3"
+        >
           {adminNavGroups.map((group) => (
             <div key={group.label} role="group" aria-labelledby={`${pillId}-${group.label}`}>
               <p
@@ -176,7 +179,7 @@ function SidebarContent({
               >
                 {group.label}
               </p>
-              <div className="space-y-1">
+              <div className="space-y-1 pointer-fine:space-y-0.5">
                 {group.items.map(({ href, label, icon: Icon }) => {
                   const active = isActive(pathname, href);
                   return (
@@ -186,7 +189,8 @@ function SidebarContent({
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex min-h-11 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                        // 44px for touch; a mouse needs less, so every item fits a laptop screen.
+                        "group relative flex min-h-11 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-fine:min-h-9",
                         active &&
                           "text-sidebar-primary-foreground hover:bg-transparent hover:text-sidebar-primary-foreground",
                       )}
@@ -212,15 +216,22 @@ function SidebarContent({
           ))}
         </nav>
       </MotionConfig>
-      <div className="m-3 rounded-2xl border bg-card p-3">
-        <p className="truncate px-1 text-sm font-semibold">{admin.fullName ?? "Admin"}</p>
-        {admin.email && (
-          <p className="truncate px-1 text-xs text-muted-foreground">{admin.email}</p>
-        )}
-        <form action={signOut} className="mt-2">
-          <Button type="submit" variant="ghost" size="sm" className="w-full justify-start">
+      {/* One row (who's signed in + sign out) so the menu above gets the room. */}
+      <div className="m-3 flex items-center gap-2 rounded-2xl border bg-card py-2 pr-2 pl-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{admin.fullName ?? "Admin"}</p>
+          {admin.email && <p className="truncate text-xs text-muted-foreground">{admin.email}</p>}
+        </div>
+        <form action={signOut}>
+          <Button
+            type="submit"
+            variant="ghost"
+            size="icon"
+            aria-label="Sign out"
+            title="Sign out"
+            className="shrink-0"
+          >
             <LogOutIcon aria-hidden />
-            Sign out
           </Button>
         </form>
       </div>

@@ -45,6 +45,11 @@ export function PayslipList({
             <div className="min-w-0">
               <p className="font-semibold break-words">{p.employee_name}</p>
               <p className="text-sm text-muted-foreground">{p.employee_position}</p>
+              {p.net_pay < 0 && (
+                <p className="mt-1 text-xs text-destructive">
+                  Below zero: the contributions are more than the pay this cut-off.
+                </p>
+              )}
             </div>
             <Figure label="Days" value={String(p.days_present)} className="max-lg:hidden" />
             <Figure label="Gross" value={money(p.gross_pay)} className="max-lg:hidden" />

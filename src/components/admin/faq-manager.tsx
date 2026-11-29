@@ -22,7 +22,14 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { FAQ_TOKENS, FAQ_TOPICS, groupFaqs, type FaqTopic } from "@/lib/faq";
+import {
+  FAQ_TOKENS,
+  FAQ_TOPICS,
+  fillFaqTokens,
+  groupFaqs,
+  type FaqSettings,
+  type FaqTopic,
+} from "@/lib/faq";
 import { cn } from "@/lib/utils";
 import { faqSchema, type FaqFormInput } from "@/lib/validations/faq";
 import {
@@ -38,7 +45,7 @@ import type { Faq } from "@/server/queries/faq";
  * Admin → FAQ: questions grouped by topic (the page's order), each with an
  * on/off switch, up/down arrows within its topic, edit and delete.
  */
-export function FaqManager({ faqs: initial }: { faqs: Faq[] }) {
+export function FaqManager({ faqs: initial, settings }: { faqs: Faq[]; settings: FaqSettings }) {
   const [faqs, setFaqs] = useState(initial);
   const [pending, startTransition] = useTransition();
   // null = closed, "new" = adding, otherwise the question being edited.
@@ -111,11 +118,11 @@ export function FaqManager({ faqs: initial }: { faqs: Faq[] }) {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-semibold">{faq.question}</h3>
+                          <h3 className="font-semibold">{fillFaqTokens(faq.question, settings)}</h3>
                           {!faq.is_published && <Badge variant="secondary">Hidden</Badge>}
                         </div>
                         <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                          {faq.answer}
+                          {fillFaqTokens(faq.answer, settings)}
                         </p>
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t pt-3 sm:border-0 sm:pt-0">

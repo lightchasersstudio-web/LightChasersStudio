@@ -3,7 +3,14 @@
 import { TZDate } from "@date-fns/tz";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addDays, format } from "date-fns";
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ClockIcon, Loader2Icon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  Loader2Icon,
+} from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -26,12 +33,18 @@ import { BookingSummaryPanel } from "@/components/booking/booking-summary-panel"
 import { SlotPicker } from "@/components/booking/slot-picker";
 import { StudentIdUpload } from "@/components/booking/student-id-upload";
 import { Turnstile } from "@/components/booking/turnstile";
+import { Sparkle } from "@/components/shared/sparkle";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatSummaryWhen } from "@/lib/booking/booking-summary";
 import { rescheduleFeeNotice } from "@/lib/booking/reschedule-fee";
-import { needsStudioPolicy, SHOOT_FLAGS, STUDIO_POLICY_TITLE } from "@/lib/booking/policy";
+import {
+  needsStudioPolicy,
+  RESCHEDULE_CUTOFF_HOURS,
+  SHOOT_FLAGS,
+  STUDIO_POLICY_TITLE,
+} from "@/lib/booking/policy";
 import { signatureMatches } from "@/lib/booking/signature";
 import { addOnOffered, sessionEndAt } from "@/lib/booking/package-length";
 import { bookingTotals, type DepositPercents, depositPercentFor } from "@/lib/booking/pricing";
@@ -814,6 +827,7 @@ export function BookingWizard({
                           value={field.value || null}
                           onChange={(iso) => field.onChange(iso ?? "")}
                           reloadKey={reloadKey}
+                          skipNearlyOverMonth
                         />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                       </Field>
@@ -992,12 +1006,15 @@ export function BookingWizard({
                             </div>
                           )}
                           {workshop && <p className="mt-3 text-sm">{WORKSHOP_REFUND_RULE}</p>}
-                          {rescheduleFeeNotice(service.reschedule_fee_cents, vatPercent) && (
-                            <p className="mt-3 text-sm">
-                              Need to move your date later?{" "}
-                              {rescheduleFeeNotice(service.reschedule_fee_cents, vatPercent)}
-                            </p>
-                          )}
+                          {/* Said in "The short version" below when there is one. */}
+                          {!service.contract &&
+                            !policy &&
+                            rescheduleFeeNotice(service.reschedule_fee_cents, vatPercent) && (
+                              <p className="mt-3 text-sm">
+                                Need to move your date later?{" "}
+                                {rescheduleFeeNotice(service.reschedule_fee_cents, vatPercent)}
+                              </p>
+                            )}
                           <p className="mt-3 text-sm">
                             We hold{" "}
                             {workshop ? (people > 1 ? "your seats" : "your seat") : "this time"} for{" "}
@@ -1007,6 +1024,17 @@ export function BookingWizard({
                         </>
                       )}
                     </div>
+                    {(service.contract || policy) && (
+                      <KeyTerms
+                        depositCents={workshop ? 0 : deposit}
+                        balanceCents={workshop ? 0 : total - deposit}
+                        studioPolicy={Boolean(policy)}
+                        rescheduleNotice={rescheduleFeeNotice(
+                          service.reschedule_fee_cents,
+                          vatPercent,
+                        )}
+                      />
+                    )}
                     {service.contract && (
                       <PackageContract
                         form={form}
@@ -1496,8 +1524,103 @@ function AttendeeCard({
 }
 
 /**
- * The package's contract on the Review & pay step: the full wording in a
- * scrollable box and a required "I agree" tick (checked again on the server).
+ * "The short version" above the contract and studio policy on Review & pay: only
+ * rules the system itself applies (deposit, balance, moving the date, and for
+ * studio packages the policy's refund rules 1.4 and 1.6 to 1.8), so it never
+ * says more than the full text, which stays what the client agrees to.
+ */
+function KeyTerms({
+  depositCents,
+  balanceCents,
+  studioPolicy,
+  rescheduleNotice,
+}: {
+  depositCents: number;
+  balanceCents: number;
+  studioPolicy: boolean;
+  rescheduleNotice: string | null;
+}) {
+  const points = [
+    depositCents > 0 &&
+      (balanceCents > 0
+        ? `${formatPeso(depositCents)} now holds your date. The other ${formatPeso(balanceCents)} is paid later.`
+        : `${formatPeso(depositCents)} now pays for your booking in full.`),
+    studioPolicy
+      ? `You can move your date once, up to ${RESCHEDULE_CUTOFF_HOURS} hours before it starts.${rescheduleNotice ? ` ${rescheduleNotice}` : ""}`
+      : rescheduleNotice && `Need to move your date? ${rescheduleNotice}`,
+    studioPolicy &&
+      "Cancellations and no-shows aren't refunded. If something out of anyone's control stops the shoot (force majeure), you get back everything you paid.",
+  ].filter((p): p is string => Boolean(p));
+  if (points.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="key-terms-title"
+      className="rounded-2xl border border-terracotta/30 bg-blush/40 p-4 sm:p-5"
+    >
+      <h3 id="key-terms-title" className="flex items-center gap-2 text-lg font-semibold">
+        <Sparkle className="size-4 text-terracotta" />
+        The short version
+      </h3>
+      <ul className="mt-3 space-y-2 text-sm">
+        {points.map((p) => (
+          <li key={p} className="flex gap-2.5">
+            <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted-foreground">
+        This is a summary. The full wording below is what you agree to.
+      </p>
+    </section>
+  );
+}
+
+/**
+ * The full wording of a contract or the studio policy, folded away until the
+ * client opens it (the summary above covers the main points). Opening it shows
+ * the text in a scrollable box.
+ */
+function FullText({
+  id,
+  title,
+  kind,
+  text,
+}: {
+  id: string;
+  title: string;
+  kind: "contract" | "policy";
+  text: string;
+}) {
+  const minutes = Math.max(1, Math.round(text.split(/\s+/).length / 200));
+  return (
+    <details className="group rounded-2xl border bg-card">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        <span>
+          Read the full {kind}
+          <span className="ml-1.5 font-normal text-muted-foreground">(about {minutes} min)</span>
+        </span>
+        <ChevronDownIcon
+          className="size-4 shrink-0 transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <div
+        id={id}
+        tabIndex={0}
+        role="document"
+        aria-label={title}
+        className="max-h-80 overflow-y-auto border-t p-4 text-sm leading-relaxed whitespace-pre-line focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:p-5"
+      >
+        {text}
+      </div>
+    </details>
+  );
+}
+
+/**
+ * The package's contract on the Review & pay step: the full wording (folded,
+ * see FullText) and a required "I agree" tick (checked again on the server).
  */
 function PackageContract({
   form,
@@ -1518,17 +1641,8 @@ function PackageContract({
         <h3 id={`${id}-title`} className="text-lg font-semibold">
           {packageName} contract
         </h3>
-        <span className="text-xs text-muted-foreground">Scroll to read it all</span>
       </div>
-      <div
-        id={id}
-        tabIndex={0}
-        role="document"
-        aria-label={`${packageName} contract`}
-        className="max-h-80 overflow-y-auto rounded-2xl border bg-card p-4 text-sm leading-relaxed whitespace-pre-line focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:p-5"
-      >
-        {contract}
-      </div>
+      <FullText id={id} title={`${packageName} contract`} kind="contract" text={contract} />
       <Controller
         control={form.control}
         name="contractSignature"
@@ -1642,17 +1756,8 @@ function StudioPolicyAgreement({
         <h3 id={`${id}-title`} className="text-lg font-semibold">
           {STUDIO_POLICY_TITLE}
         </h3>
-        <span className="text-xs text-muted-foreground">Scroll to read it all</span>
       </div>
-      <div
-        id={id}
-        tabIndex={0}
-        role="document"
-        aria-label={STUDIO_POLICY_TITLE}
-        className="max-h-80 overflow-y-auto rounded-2xl border bg-card p-4 text-sm leading-relaxed whitespace-pre-line focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:p-5"
-      >
-        {text}
-      </div>
+      <FullText id={id} title={STUDIO_POLICY_TITLE} kind="policy" text={text} />
       <Controller
         control={form.control}
         name="policyAccepted"

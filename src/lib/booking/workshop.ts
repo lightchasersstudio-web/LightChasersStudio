@@ -136,6 +136,36 @@ export function earlyBirdOpening(
   return { open, left };
 }
 
+/**
+ * The price line on the home-page workshop banner. `regular` is the workshop's
+ * main price, shown even while Regular is switched off (owner's choice
+ * 2026-10-30). `from` is the cheapest price someone can pick today when it's
+ * lower (early bird while open, student), with the names of those categories,
+ * so the banner says "From ₱4,000 (early bird)" instead of a price nobody pays.
+ * Early-bird places left aren't known here (the banner is cached), only the
+ * date. Null when every category is off (sign-up paused).
+ */
+export function bannerPrice(
+  workshop: PriceFields & {
+    workshop_early_bird_until: string | null;
+    workshop_early_bird_seats: number | null;
+  },
+  now: Date = new Date(),
+): { regular: number; from: number | null; labels: string[] } | null {
+  const prices = workshopPrices(workshop);
+  if (Object.values(prices).every((c) => c === null)) return null;
+  const regular = workshop.price_cents;
+  const options: { label: string; cents: number }[] = [];
+  if (prices.early_bird !== null && earlyBirdOpening(workshop, 0, now).open) {
+    options.push({ label: "early bird", cents: prices.early_bird });
+  }
+  if (prices.student !== null) options.push({ label: "student", cents: prices.student });
+  const cheaper = options.filter((o) => o.cents < regular);
+  if (cheaper.length === 0) return { regular, from: null, labels: [] };
+  const from = Math.min(...cheaper.map((o) => o.cents));
+  return { regular, from, labels: cheaper.filter((o) => o.cents === from).map((o) => o.label) };
+}
+
 /** "31 January 2027" for an early-bird last day ("2027-01-31"). */
 export function formatEarlyBirdUntil(date: string): string {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];

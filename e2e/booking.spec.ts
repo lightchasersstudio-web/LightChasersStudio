@@ -166,8 +166,13 @@ test("studio packages must agree to the studio policy, shown below the contract"
   await page.getByRole("checkbox", { name: /pets or messy materials/ }).check();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // Review & pay: the policy comes after the package contract.
+  // Review & pay: a short summary first, then the full texts (folded; open them),
+  // and the policy comes after the package contract.
   await expect(page.getByText(/We hold this time for/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The short version" })).toBeVisible();
+  for (const more of await page.getByText(/^Read the full (contract|policy)/).all()) {
+    await more.click();
+  }
   const policy = page.getByRole("document", { name: "Studio Policy Manual & Client Agreement" });
   await expect(policy).toContainText("1.2 Down Payment");
   const contract = page.getByRole("document", { name: /contract$/ });

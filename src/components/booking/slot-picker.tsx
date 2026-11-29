@@ -12,6 +12,15 @@ import type { ActionResult } from "@/lib/utils/action-result";
 import { BUSINESS_TZ, tzDate } from "@/lib/utils/business-date";
 import type { MonthSlotsPayload } from "@/server/queries/availability-slots";
 
+/** Fewer bookable days than this in the first month → open on the next one. */
+const FEW_DAYS_LEFT = 3;
+
+/** "2026-11" → "2026-12", "2026-12" → "2027-01". */
+function nextMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
 /**
  * Month calendar + time list (mockup A). `load` fetches one month's free times;
  * results are kept per month so flipping back is instant (dropped when the tab is
@@ -27,7 +36,10 @@ export function SlotPicker({
   onChange,
   reloadKey = 0,
   initialDate,
+  skipNearlyOverMonth = false,
 }: {
+  /** Open on the next month when the first one has almost no free days (client wizard). */
+  skipNearlyOverMonth?: boolean;
   load: (month: string) => Promise<ActionResult<MonthSlotsPayload>>;
   minMonth: string;
   maxMonth: string;
@@ -64,6 +76,20 @@ export function SlotPicker({
   }, []);
 
   const days = cache[month] ?? null;
+
+  // Opening fresh near the end of a month (e.g. 29 Nov with only the 30th left):
+  // jump once to the next month, which is what most clients want, and say so.
+  const [skippedFrom, setSkippedFrom] = useState<string | null>(null);
+  const [skipChecked, setSkipChecked] = useState(!skipNearlyOverMonth || openOn !== null);
+  if (!skipChecked && days && month === minMonth) {
+    setSkipChecked(true);
+    const bookable = days.filter((d) => d.status === "open" || d.status === "few").length;
+    if (bookable < FEW_DAYS_LEFT && month < maxMonth) {
+      setSkippedFrom(month);
+      setMonth(nextMonth(month));
+    }
+  }
+
   useEffect(() => {
     if (days) return;
     let cancelled = false;
@@ -93,6 +119,7 @@ export function SlotPicker({
         }}
         onMonthChange={(m) => {
           setMonth(m);
+          setSkippedFrom(null);
           setDate(null);
           onChange(null);
         }}
@@ -130,11 +157,20 @@ export function SlotPicker({
             <TimeSlots slots={selectedDay.slots} value={value} onChange={onChange} />
           </>
         ) : (
-          <p className="text-muted-foreground">
-            {days.some((d) => d.status === "open" || d.status === "few")
-              ? "Pick a day with a dot to see its free times."
-              : "No free times this month. Try the next month."}
-          </p>
+          <div className="space-y-2 text-muted-foreground">
+            {skippedFrom && (
+              <p>
+                {format(tzDate(`${skippedFrom}-01`), "MMMM")} is nearly over, so we&apos;re showing{" "}
+                {format(tzDate(`${month}-01`), "MMMM")}. Use the back arrow to see the last few
+                days.
+              </p>
+            )}
+            <p>
+              {days.some((d) => d.status === "open" || d.status === "few")
+                ? "Pick a day with a dot to see its free times."
+                : "No free times this month. Try the next month."}
+            </p>
+          </div>
         )}
       </div>
     </div>

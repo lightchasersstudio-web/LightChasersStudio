@@ -29,6 +29,8 @@ const SIMPLE: Record<string, string> = {
   "employee.update": "Edited an employee",
   "employee.activate": "Reactivated an employee",
   "employee.deactivate": "Deactivated an employee",
+  "employee.delete": "Deleted an employee",
+  "employee.restore": "Restored an employee",
   "employee.benefit_on": "Turned on a contribution",
   "employee.benefit_off": "Turned off a contribution",
   "payroll.rates": "Changed the payroll settings",
@@ -74,6 +76,18 @@ const BENEFIT_LABEL: Record<string, string> = {
   pagibig: "Pag-IBIG",
 };
 
+/**
+ * Last resort for an action with no label yet, so staff never see a raw code
+ * like "employee.delete": "employee.some_thing" → "Employee: some thing".
+ */
+function readableAction(action: string): string {
+  const [entity = "", ...rest] = action.split(".");
+  const what = rest.join(" ").replace(/_/g, " ").trim();
+  const who = entity.replace(/_/g, " ");
+  const label = who.charAt(0).toUpperCase() + who.slice(1);
+  return what ? `${label}: ${what}` : label;
+}
+
 /** One line for the Activity page: what was done, plus the item's name when known. */
 export function describeActivity(action: string, metadata: Meta, reference?: string): string {
   const benefit = BENEFIT_LABEL[String(metadata.benefit)];
@@ -94,7 +108,7 @@ export function describeActivity(action: string, metadata: Meta, reference?: str
       SIMPLE[action]) ??
     (action.startsWith("booking.") || action.startsWith("payment.")
       ? describeHistoryEntry(action, metadata)
-      : action);
+      : readableAction(action));
   const name =
     typeof metadata.name === "string"
       ? metadata.name

@@ -4,6 +4,7 @@ import { BookCta } from "@/components/public/book-cta";
 import { SectionHeading } from "@/components/public/section-heading";
 import { ServiceCard } from "@/components/public/service-card";
 import { SERVICE_CATEGORIES } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 import { Reveal, RevealItem, RevealList } from "@/components/shared/reveal";
 import { Sparkle } from "@/components/shared/sparkle";
 import { listActiveServices } from "@/server/queries/public";
@@ -74,7 +75,14 @@ export default async function ServicesPage() {
               </h2>
             </Reveal>
             {g.services.length > 0 ? (
-              <RevealList className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <RevealList
+                className={cn(
+                  "mt-6 grid gap-6 sm:grid-cols-2",
+                  // Three across only when rows fill up (3, 5, 6…); 1, 2 or 4 packages
+                  // get two larger cards a row instead of an empty third column.
+                  ![1, 2, 4].includes(g.services.length) && "lg:grid-cols-3",
+                )}
+              >
                 {g.services.map((s) => (
                   <RevealItem key={s.id} className="flex">
                     <ServiceCard service={s} />

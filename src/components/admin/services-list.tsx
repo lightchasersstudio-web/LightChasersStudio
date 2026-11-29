@@ -11,7 +11,7 @@ import { moveItem, ReorderButtons } from "@/components/admin/reorder-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { asBookingCategory, bookingCategoryLabel, categoryLabel } from "@/lib/catalog";
+import { asBookingCategory, BOOKING_CATEGORIES, categoryLabel } from "@/lib/catalog";
 import { publicImageUrl } from "@/lib/storage";
 import { formatDuration } from "@/lib/utils/format";
 import { formatPeso } from "@/lib/utils/money";
@@ -158,9 +158,11 @@ const BOOKING_TYPE_TONES = {
 /** How the package is scheduled (studio / outside event / no scheduling rules). */
 function BookingTypeBadge({ value }: { value: string }) {
   const category = asBookingCategory(value);
+  const type = BOOKING_CATEGORIES.find((c) => c.value === category)!;
   return (
-    <Badge variant="outline" className={BOOKING_TYPE_TONES[category]}>
-      {bookingCategoryLabel(category)}
+    <Badge variant="outline" className={BOOKING_TYPE_TONES[category]} title={type.hint}>
+      {type.rule}
+      <span className="sr-only">: {type.hint}</span>
     </Badge>
   );
 }

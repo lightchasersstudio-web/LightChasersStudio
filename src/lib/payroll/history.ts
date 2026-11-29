@@ -29,9 +29,15 @@ const add = (a: Totals, b: Totals): Totals => ({
 });
 const ZERO: Totals = { grossCents: 0, deductionsCents: 0, netCents: 0 };
 
-/** Saved payrolls → years (newest first) → months (Jan first) → cut-offs. */
-export function payrollYears(periods: SavedPeriod[]): YearTotal[] {
+/**
+ * Saved payrolls → years (newest first) → months (Jan first) → cut-offs.
+ * With `today` ("YYYY-MM-DD"), cut-offs that haven't started yet are left out:
+ * a payroll saved ahead (e.g. by printing a future cut-off) would otherwise show
+ * a month of pay, often negative (contributions with no days worked), before it happens.
+ */
+export function payrollYears(periods: SavedPeriod[], today?: string): YearTotal[] {
   const cutoffs: CutoffTotal[] = periods
+    .filter((p) => !today || p.start <= today)
     .flatMap((p) => {
       const c = parseCutoff(p.start);
       if (!c) return [];
