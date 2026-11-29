@@ -1,18 +1,21 @@
 "use client";
 
-import { ImagePlusIcon, Loader2Icon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import Image from "next/image";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { moveItem, ReorderButtons } from "@/components/admin/reorder-buttons";
+import { UploadDropzone, type UploadStatus } from "@/components/admin/upload-dropzone";
 import { Button } from "@/components/ui/button";
 import {
   ACCEPTED_IMAGE_TYPES,
   discardUpload,
+  MAX_INPUT_BYTES,
   prepareImage,
   uploadImage,
 } from "@/lib/images/prepare-image";
+import { batchProgress, formatFileSize } from "@/lib/images/upload-progress";
 import { publicImageUrl } from "@/lib/storage";
 import { MAX_WORKSHOP_SLIDES, type WorkshopSlide } from "@/lib/validations/workshop-slides";
 import { saveWorkshopSlides } from "@/server/actions/services";
@@ -29,11 +32,12 @@ export function WorkshopSlidesManager({
   serviceId: string;
   slides: WorkshopSlide[];
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [slides, setSlides] = useState(initial);
-  const [uploading, setUploading] = useState<string | null>(null);
+  const [status, setStatus] = useState<UploadStatus | null>(null);
   const [saving, startSave] = useTransition();
-  const busy = uploading !== null || saving;
+  const busy = status !== null || saving;
+  const doneTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(doneTimer.current), []);
   const room = MAX_WORKSHOP_SLIDES - slides.length;
 
   /** Saves the new list; on failure the list goes back and new uploads are discarded. */
@@ -50,23 +54,34 @@ export function WorkshopSlidesManager({
     });
   }
 
-  async function addFiles(list: FileList | null) {
-    if (!list?.length) return;
-    const files = [...list].filter((f) => ACCEPTED_IMAGE_TYPES.includes(f.type));
-    if (files.length < list.length)
-      toast.error("Some files were skipped: use JPG, PNG, WebP or AVIF.");
+  /** Wrong types and oversized files were already left out (and named) by the drop box. */
+  async function addFiles(files: File[]) {
     if (files.length > room)
       toast.error(`The slideshow holds up to ${MAX_WORKSHOP_SLIDES} photos.`);
     const picked = files.slice(0, room);
-    if (inputRef.current) inputRef.current.value = "";
     if (!picked.length) return;
 
+    const count = picked.length;
+    const title = (i: number) => (count === 1 ? picked[0]!.name : `Photo ${i + 1} of ${count}`);
     const added: WorkshopSlide[] = [];
     try {
       for (const [i, file] of picked.entries()) {
-        setUploading(`Uploading ${i + 1} of ${picked.length}…`);
+        setStatus({
+          phase: "uploading",
+          progress: batchProgress(i, count, "preparing"),
+          title: title(i),
+          detail: "Resizing…",
+        });
         const prepared = await prepareImage(file, 1600);
-        const path = await uploadImage("portfolio", "workshop", prepared);
+        const detail = `Uploading ${formatFileSize(prepared.blob.size)}…`;
+        const path = await uploadImage("portfolio", "workshop", prepared, (sent) =>
+          setStatus({
+            phase: "uploading",
+            progress: batchProgress(i, count, "sending", sent),
+            title: title(i),
+            detail,
+          }),
+        );
         added.push({
           path,
           width: prepared.width,
@@ -75,15 +90,21 @@ export function WorkshopSlidesManager({
         });
       }
     } catch (error) {
+      setStatus(null);
       await discardUpload(
         "portfolio",
         added.map((s) => s.path),
       );
       toast.error(error instanceof Error ? error.message : "Upload failed.");
       return;
-    } finally {
-      setUploading(null);
     }
+    setStatus({
+      phase: "complete",
+      progress: 1,
+      title: `Added ${count} photo${count === 1 ? "" : "s"}`,
+      detail: "Uploaded successfully!",
+    });
+    doneTimer.current = window.setTimeout(() => setStatus(null), 1600);
     save(
       [...slides, ...added],
       added.map((s) => s.path),
@@ -106,37 +127,26 @@ export function WorkshopSlidesManager({
             workshop&apos;s cover photo and a few from the portfolio.
           </p>
         </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept={ACCEPTED_IMAGE_TYPES.join(",")}
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden
-          disabled={busy || room <= 0}
-          onChange={(e) => addFiles(e.target.files)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || room <= 0}
-          onClick={() => inputRef.current?.click()}
-        >
-          {busy ? (
-            <Loader2Icon className="animate-spin" aria-hidden />
-          ) : (
-            <ImagePlusIcon aria-hidden />
-          )}
-          {uploading ?? (saving ? "Saving…" : "Add photos")}
-        </Button>
       </div>
       <p aria-live="polite" className="sr-only">
-        {uploading ?? (saving ? "Saving…" : "")}
+        {saving ? "Saving…" : ""}
       </p>
 
+      {room > 0 && (
+        <UploadDropzone
+          title="Add photos"
+          hint={`Room for ${room} more. Upright photos fit the frame best; ${formatFileSize(MAX_INPUT_BYTES)} each at most.`}
+          accept={ACCEPTED_IMAGE_TYPES}
+          maxBytes={MAX_INPUT_BYTES}
+          multiple
+          disabled={saving}
+          status={status}
+          onFiles={addFiles}
+        />
+      )}
+
       {slides.length === 0 ? (
-        <p className="rounded-2xl border-2 border-dashed p-6 text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           No slideshow photos yet: the banner picks them automatically.
         </p>
       ) : (
