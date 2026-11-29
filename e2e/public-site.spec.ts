@@ -21,9 +21,23 @@ test("hero photo stack shuffles on tap, swipe and the button", async ({
   const top = page.locator('[data-depth="0"]');
   const topHtml = () => top.innerHTML();
 
+  // A new top photo zooms in (animate-in, 0.7 s). Wait for that to finish before
+  // the next gesture, or the swipe starts on a card that is still scaling and is
+  // read as a tap (it failed every time without this, though swiping works by hand).
+  // (Polled: the cards re-render, which cancels animations mid-way.)
+  const settled = () =>
+    expect
+      .poll(() =>
+        top.evaluate((el) =>
+          el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+        ),
+      )
+      .toBe(true);
+
   const first = await topHtml();
   await top.click();
   await expect.poll(topHtml).not.toBe(first);
+  await settled();
 
   // Swipe left: real touch events on the phone project, a mouse drag on desktop.
   // One move per frame, like a real finger (Motion reads the gesture per frame).
@@ -46,6 +60,7 @@ test("hero photo stack shuffles on tap, swipe and the button", async ({
   if (cdp) await touch("touchEnd", []);
   else await page.mouse.up();
   await expect.poll(topHtml).not.toBe(second);
+  await settled();
 
   const third = await topHtml();
   await page.getByRole("button", { name: /next photo/ }).click();
@@ -63,8 +78,13 @@ test("unknown service shows the 404 page", async ({ page }) => {
 
 test("contact page lists opening hours and links to Facebook", async ({ page }) => {
   await page.goto("/contact");
-  for (const day of ["Monday", "Sunday"]) {
-    await expect(page.getByText(day, { exact: true })).toBeVisible();
+  // Days with the same hours fold into one line (groupHours): "Monday – Friday",
+  // or "Every day" when the whole week matches. Either way the whole week is covered.
+  const hours = page.getByRole("region", { name: "Studio hours" });
+  await expect(hours).toBeVisible();
+  const text = await hours.innerText();
+  if (!text.includes("Every day")) {
+    for (const day of ["Monday", "Sunday"]) expect(text).toContain(day);
   }
   const visit = page.getByRole("link", { name: /Visit our page/ });
   test.skip((await visit.count()) === 0, "no Facebook page in Settings");
