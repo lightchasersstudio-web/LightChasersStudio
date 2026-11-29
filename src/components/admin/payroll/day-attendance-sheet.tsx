@@ -453,7 +453,7 @@ export function DayAttendanceSheet({
         </li>
       </ul>
 
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2">
+      <div className="sticky bottom-[calc(var(--admin-tabbar,0px)+1rem)] z-10 flex flex-wrap items-center justify-end gap-2">
         {dirty && (
           <span className="rounded-full bg-card px-3 py-1 text-sm shadow-sm">
             {changedCount} {changedCount === 1 ? "change" : "changes"}

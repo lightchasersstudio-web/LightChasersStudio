@@ -1,6 +1,13 @@
 "use client";
 
-import { LogOutIcon, MenuIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  ClipboardCheckIcon,
+  ClipboardListIcon,
+  LayoutDashboardIcon,
+  LogOutIcon,
+  MenuIcon,
+} from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,7 +18,7 @@ import { adminNavGroups } from "@/components/admin/admin-nav";
 import { Sparkle } from "@/components/shared/sparkle";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { signOut } from "@/server/actions/auth";
 
@@ -21,48 +28,118 @@ export function AdminShell({ admin, children }: { admin: ShellAdmin; children: R
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex flex-1">
+    // --admin-tabbar: the phone tab bar's height, so sticky "Save" bars sit above it.
+    <div className="flex flex-1 [--admin-tabbar:calc(4rem+env(safe-area-inset-bottom))] md:[--admin-tabbar:0px] print:[--admin-tabbar:0px]">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-sidebar md:flex print:hidden">
         <SidebarContent admin={admin} pillId="admin-nav-pill" />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b bg-background/80 px-4 py-2 backdrop-blur print:hidden">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="md:hidden"
-                aria-label="Open navigation"
-              >
-                <MenuIcon className="size-5" aria-hidden />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-72 bg-sidebar p-0">
-              <SheetHeader className="sr-only">
-                <SheetTitle>Admin navigation</SheetTitle>
-              </SheetHeader>
-              <SidebarContent
-                admin={admin}
-                pillId="admin-nav-pill-sheet"
-                onNavigate={() => setMobileOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-          <span className="md:hidden">
-            <BrandMark />
-          </span>
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b bg-background/85 px-4 backdrop-blur-xl md:h-auto md:py-2 print:hidden">
+          <Link
+            href="/admin"
+            className="rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+          >
+            <BrandMark compact />
+          </Link>
           <div className="ml-auto">
             <ThemeToggle />
           </div>
         </header>
-        <main id="main" className="flex-1 p-4 md:p-10 print:p-0">
+        <main
+          id="main"
+          className="flex-1 p-4 pb-[calc(var(--admin-tabbar)+1.5rem)] md:p-10 print:p-0"
+        >
           {children}
         </main>
       </div>
+
+      <MobileTabBar onMenu={() => setMobileOpen(true)} menuOpen={mobileOpen} />
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent side="left" className="w-72 bg-sidebar p-0">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Admin navigation</SheetTitle>
+          </SheetHeader>
+          <SidebarContent
+            admin={admin}
+            pillId="admin-nav-pill-sheet"
+            onNavigate={() => setMobileOpen(false)}
+          />
+        </SheetContent>
+      </Sheet>
     </div>
   );
+}
+
+/** The pages staff open most on shoot days; everything else is under "Menu". */
+const TABS = [
+  { href: "/admin", label: "Home", icon: LayoutDashboardIcon },
+  { href: "/admin/today", label: "Today", icon: ClipboardCheckIcon },
+  { href: "/admin/calendar", label: "Calendar", icon: CalendarDaysIcon },
+  { href: "/admin/bookings", label: "Bookings", icon: ClipboardListIcon },
+] as const;
+
+/** Phones only: a thumb-reach tab bar fixed to the bottom of the screen. */
+function MobileTabBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean }) {
+  const pathname = usePathname();
+  const onTab = TABS.some(({ href }) => isActive(pathname, href));
+  const itemClass =
+    "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
+
+  return (
+    <nav
+      aria-label="Quick links"
+      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden print:hidden"
+    >
+      <ul className="mx-auto flex max-w-md gap-1">
+        {TABS.map(({ href, label, icon: Icon }) => {
+          const active = isActive(pathname, href);
+          return (
+            <li key={href} className="flex flex-1">
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(itemClass, active ? "text-primary" : "text-muted-foreground")}
+              >
+                <span
+                  className={cn(
+                    "grid h-7 w-12 place-items-center rounded-full transition-colors",
+                    active && "bg-primary/12",
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                {label}
+              </Link>
+            </li>
+          );
+        })}
+        <li className="flex flex-1">
+          <button
+            type="button"
+            onClick={onMenu}
+            aria-expanded={menuOpen}
+            aria-label="More pages"
+            className={cn(itemClass, !onTab || menuOpen ? "text-primary" : "text-muted-foreground")}
+          >
+            <span
+              className={cn(
+                "grid h-7 w-12 place-items-center rounded-full transition-colors",
+                (!onTab || menuOpen) && "bg-primary/12",
+              )}
+            >
+              <MenuIcon className="size-5" aria-hidden />
+            </span>
+            Menu
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+function isActive(pathname: string, href: string) {
+  return href === "/admin" ? pathname === href : pathname.startsWith(href);
 }
 
 function SidebarContent({
@@ -101,7 +178,7 @@ function SidebarContent({
               </p>
               <div className="space-y-1">
                 {group.items.map(({ href, label, icon: Icon }) => {
-                  const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
+                  const active = isActive(pathname, href);
                   return (
                     <Link
                       key={href}
@@ -152,16 +229,17 @@ function SidebarContent({
 }
 
 /** The studio logo (on white, so it reads in dark mode too) with an "admin" tag. */
-function BrandMark() {
+function BrandMark({ compact = false }: { compact?: boolean }) {
+  const size = compact ? 40 : 56;
   return (
-    <span className="flex items-center gap-3">
+    <span className={cn("flex items-center", compact ? "gap-2" : "gap-3")}>
       <span className="relative shrink-0 overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-black/5">
         <Image
           src="/brand/logo.jpg"
           alt="Light Chasers Studio"
-          width={56}
-          height={56}
-          sizes="56px"
+          width={size}
+          height={size}
+          sizes={`${size}px`}
           priority
         />
       </span>

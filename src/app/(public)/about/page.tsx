@@ -7,7 +7,7 @@ import { PhotoPolaroid, PlaceholderPolaroid } from "@/components/public/photo-po
 import { SectionHeading } from "@/components/public/section-heading";
 import { Sparkle } from "@/components/shared/sparkle";
 import { SERVICE_CATEGORIES } from "@/lib/catalog";
-import { getPublicSettings, listFeaturedPhotos } from "@/server/queries/public";
+import { getPublicSettings, listActiveServices, listFeaturedPhotos } from "@/server/queries/public";
 
 export const metadata: Metadata = {
   title: "About",
@@ -15,7 +15,15 @@ export const metadata: Metadata = {
 };
 
 export default async function AboutPage() {
-  const [s, photos] = await Promise.all([getPublicSettings(), listFeaturedPhotos(2)]);
+  const [s, photos, services] = await Promise.all([
+    getPublicSettings(),
+    listFeaturedPhotos(2),
+    listActiveServices(),
+  ]);
+  // Only kinds of shoot with a bookable package (e.g. Versa Space once it's switched on).
+  const categories = SERVICE_CATEGORIES.filter(({ value }) =>
+    services.some((sv) => sv.category === value),
+  );
 
   return (
     <>
@@ -74,7 +82,7 @@ export default async function AboutPage() {
           align="center"
         />
         <ul className="mt-10 grid gap-4 sm:grid-cols-2">
-          {SERVICE_CATEGORIES.map(({ value, label }) => {
+          {categories.map(({ value, label }) => {
             const Icon = CATEGORY_ICONS[value];
             return (
               <li

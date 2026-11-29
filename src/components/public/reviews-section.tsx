@@ -39,7 +39,17 @@ export async function ReviewsSection({
         )}
       </Reveal>
       {/* Phones: swipe sideways. Wider screens: a grid. */}
-      <RevealList className="-mx-4 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+      {/* Fewer than three quotes: a narrower, centred grid instead of a gap on the right. */}
+      <RevealList
+        className={cn(
+          "-mx-4 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:mx-auto sm:grid sm:overflow-visible sm:px-0 sm:pb-0",
+          reviews.length === 1
+            ? "sm:max-w-xl sm:grid-cols-1"
+            : reviews.length === 2
+              ? "sm:max-w-4xl sm:grid-cols-2"
+              : "sm:grid-cols-2 lg:grid-cols-3",
+        )}
+      >
         {reviews.map((r, i) => (
           <RevealItem key={r.id} className="w-[85%] shrink-0 snap-center sm:w-auto">
             <ReviewCard review={r} tilt={i % 2 ? "rotate-1" : "-rotate-1"} />

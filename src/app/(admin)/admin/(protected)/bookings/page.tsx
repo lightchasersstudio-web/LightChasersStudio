@@ -1,4 +1,4 @@
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -52,6 +52,9 @@ async function Bookings({ searchParams }: Pick<PageProps<"/admin/bookings">, "se
   const filtered = Boolean(
     filters.q || filters.status || filters.service || filters.from || filters.to,
   );
+  const extraCount = [filters.status, filters.service, filters.from, filters.to].filter(
+    Boolean,
+  ).length;
 
   return (
     <>
@@ -70,40 +73,67 @@ async function Bookings({ searchParams }: Pick<PageProps<"/admin/bookings">, "se
             placeholder="Name, email, phone or reference"
           />
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="status">Status</Label>
-          <NativeSelect id="status" name="status" defaultValue={filters.status} className="w-full">
-            <NativeSelectOption value="">Any status</NativeSelectOption>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <NativeSelectOption key={value} value={value}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="service">Package</Label>
-          <NativeSelect
-            id="service"
-            name="service"
-            defaultValue={filters.service}
-            className="w-full"
-          >
-            <NativeSelectOption value="">Any package</NativeSelectOption>
-            {services.map((s) => (
-              <NativeSelectOption key={s.id} value={s.id}>
-                {s.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="from">Shoot from</Label>
-          <Input id="from" name="from" type="date" defaultValue={filters.from} />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="to">to</Label>
-          <Input id="to" name="to" type="date" defaultValue={filters.to} />
+        {/* Phones: the other filters fold away behind a "Filters" toggle (CSS only, the
+            checkbox has no name so it isn't sent). Wider screens: always shown. */}
+        <input
+          id="more-filters"
+          type="checkbox"
+          defaultChecked={extraCount > 0}
+          className="peer sr-only"
+        />
+        <label
+          htmlFor="more-filters"
+          className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 sm:hidden"
+        >
+          <SlidersHorizontalIcon className="size-4" aria-hidden />
+          Filters
+          {extraCount > 0 && (
+            <span className="grid size-5 place-items-center rounded-full bg-primary text-xs text-primary-foreground">
+              {extraCount}
+            </span>
+          )}
+        </label>
+        <div className="hidden grid-cols-2 gap-3 peer-checked:grid sm:contents">
+          <div className="grid gap-1.5">
+            <Label htmlFor="status">Status</Label>
+            <NativeSelect
+              id="status"
+              name="status"
+              defaultValue={filters.status}
+              className="w-full"
+            >
+              <NativeSelectOption value="">Any status</NativeSelectOption>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <NativeSelectOption key={value} value={value}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="service">Package</Label>
+            <NativeSelect
+              id="service"
+              name="service"
+              defaultValue={filters.service}
+              className="w-full"
+            >
+              <NativeSelectOption value="">Any package</NativeSelectOption>
+              {services.map((s) => (
+                <NativeSelectOption key={s.id} value={s.id}>
+                  {s.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="from">Shoot from</Label>
+            <Input id="from" name="from" type="date" defaultValue={filters.from} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="to">to</Label>
+            <Input id="to" name="to" type="date" defaultValue={filters.to} />
+          </div>
         </div>
         <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
           <Button type="submit" className="flex-1 lg:flex-none">

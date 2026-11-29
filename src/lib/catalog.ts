@@ -3,13 +3,13 @@ import type { Database } from "@/types/database.types";
 export type ServiceCategory = Database["public"]["Enums"]["service_category"];
 
 /**
- * Display labels for the `service_category` enum, in menu order. `comingSoon`
- * categories stay visible as "Coming soon" until they have an active package.
+ * Display labels for the `service_category` enum, in menu order. The public site
+ * shows a category only while it has a bookable package (Admin → Services switch).
  */
-export const SERVICE_CATEGORIES: { value: ServiceCategory; label: string; comingSoon?: true }[] = [
+export const SERVICE_CATEGORIES: { value: ServiceCategory; label: string }[] = [
   { value: "wedding", label: "Weddings & prenup" },
   { value: "portrait", label: "Portraits & family" },
-  { value: "studio", label: "Versa Space", comingSoon: true },
+  { value: "studio", label: "Versa Space" },
   { value: "event", label: "Events" },
   { value: "commercial", label: "Product & commercial" },
 ];
