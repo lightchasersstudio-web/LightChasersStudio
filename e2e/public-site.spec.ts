@@ -107,15 +107,13 @@ test("mobile menu reaches every page", async ({ page }) => {
   }
 });
 
-test("Versa Space says coming soon until it has a package", async ({ page }) => {
+test("Versa Space stays hidden while its packages are switched off", async ({ page }) => {
   await page.goto("/services");
   const studio = page.locator("section#studio");
-  test.skip((await studio.getByRole("article").count()) > 0, "Versa Space already has packages");
+  test.skip((await studio.count()) > 0, "a Versa Space package is switched on");
 
+  await expect(page.getByRole("link", { name: "Versa Space" })).toHaveCount(0);
   await page.goto("/");
-  const card = page.getByRole("link", { name: /Versa Space/ });
-  await expect(card).toContainText("Coming soon");
-  await card.click();
-  await expect(page).toHaveURL(/\/services#studio$/);
-  await expect(page.locator("section#studio").getByText("Coming soon")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Versa Space/ })).toHaveCount(0);
+  await expect(page.getByText("Coming soon")).toHaveCount(0);
 });

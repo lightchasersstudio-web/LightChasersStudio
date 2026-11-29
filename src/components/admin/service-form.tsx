@@ -561,7 +561,7 @@ export function ServiceForm({ service }: { service?: Service }) {
       </div>
 
       {/* Direct child of the form so it stays pinned for the whole form on phones. */}
-      <div className="sticky bottom-4 z-10 flex gap-2 rounded-full border bg-background/90 p-2 shadow-lg backdrop-blur lg:static lg:col-start-2 lg:row-start-2 lg:self-start lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+      <div className="sticky bottom-[calc(var(--admin-tabbar,0px)+1rem)] z-10 flex gap-2 rounded-full border bg-background/90 p-2 shadow-lg backdrop-blur lg:static lg:col-start-2 lg:row-start-2 lg:self-start lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
         <Button
           type="button"
           variant="ghost"

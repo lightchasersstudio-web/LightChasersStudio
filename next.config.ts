@@ -35,6 +35,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Dev only: lets a phone on the same Wi-Fi (http://192.168.x.x:3000) load the
+  // dev scripts, so pages work when testing on a real device.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

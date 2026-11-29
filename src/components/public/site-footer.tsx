@@ -2,6 +2,7 @@ import { ArrowUpRightIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 import Link from "next/link";
 
 import { BrandLockup } from "@/components/public/brand-lockup";
+import { BOOK_HREF, SITE_NAV } from "@/components/public/site-nav";
 import { FacebookIcon } from "@/components/shared/facebook-icon";
 import { Sparkle } from "@/components/shared/sparkle";
 import { displayUrl, studioMapsUrl } from "@/lib/utils/social";
@@ -24,7 +25,7 @@ export async function SiteFooter() {
 
   return (
     <footer id="site-footer" className="mt-24 bg-panel text-panel-foreground">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.2fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.3fr_0.7fr_0.8fr_1.4fr]">
         <div className="space-y-4">
           <BrandLockup name={s.business_name} tone="light" className="text-xl" />
           <p className="flex items-center gap-2 font-script text-2xl text-panel-foreground">
@@ -49,6 +50,21 @@ export async function SiteFooter() {
             </ul>
           )}
         </div>
+
+        <nav aria-label="Footer" className="contents">
+          <FooterLinks
+            title="Explore"
+            links={SITE_NAV.filter((l) => l.href !== "/").map((l) => ({ ...l }))}
+          />
+          <FooterLinks
+            title="Bookings"
+            links={[
+              { href: BOOK_HREF, label: "Book a session" },
+              { href: "/booking", label: "Find my booking" },
+              { href: "/faq", label: "Deposits & payment" },
+            ]}
+          />
+        </nav>
 
         <address className="not-italic">
           <ul className="space-y-3">
@@ -105,6 +121,32 @@ export async function SiteFooter() {
         </p>
       </div>
     </footer>
+  );
+}
+
+function FooterLinks({
+  title,
+  links,
+}: {
+  title: string;
+  links: { href: string; label: string }[];
+}) {
+  return (
+    <div>
+      <h2 className="font-script text-2xl text-panel-foreground">{title}</h2>
+      <ul className="mt-2 grid grid-cols-2 sm:grid-cols-1">
+        {links.map(({ href, label }) => (
+          <li key={href + label}>
+            <Link
+              href={href}
+              className="inline-flex min-h-10 items-center text-panel-foreground/85 underline-offset-4 transition-colors hover:text-panel-foreground hover:underline"
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

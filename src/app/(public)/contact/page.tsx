@@ -16,8 +16,7 @@ import { socialLinks } from "@/components/public/site-footer";
 import { FacebookIcon } from "@/components/shared/facebook-icon";
 import { Sparkle } from "@/components/shared/sparkle";
 import { Button } from "@/components/ui/button";
-import { WEEKDAYS } from "@/lib/catalog";
-import { formatTime } from "@/lib/utils/format";
+import { groupHours } from "@/lib/opening-hours";
 import { displayUrl, messengerUrl, studioMapsUrl } from "@/lib/utils/social";
 import { getOpeningHours, getPublicSettings } from "@/server/queries/public";
 
@@ -249,17 +248,15 @@ export default async function ContactPage() {
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">Philippine time.</p>
             <dl className="mt-4 divide-y">
-              {hours.map(({ day, windows }) => (
-                <div key={day} className="flex justify-between gap-4 py-2.5">
-                  <dt className="font-semibold">{WEEKDAYS[day]}</dt>
+              {groupHours(hours).map(({ days, text }) => (
+                <div key={days} className="flex justify-between gap-4 py-2.5">
+                  <dt className="font-semibold">{days}</dt>
                   <dd
-                    className={windows.length ? "text-right" : "text-right text-muted-foreground"}
+                    className={
+                      text === "Closed" ? "text-right text-muted-foreground" : "text-right"
+                    }
                   >
-                    {windows.length
-                      ? windows
-                          .map((w) => `${formatTime(w.start)} – ${formatTime(w.end)}`)
-                          .join(", ")
-                      : "Closed"}
+                    {text}
                   </dd>
                 </div>
               ))}

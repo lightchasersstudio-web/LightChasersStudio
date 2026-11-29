@@ -503,7 +503,7 @@ export function AttendanceSheet({
         </Table>
       </div>
 
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2">
+      <div className="sticky bottom-[calc(var(--admin-tabbar,0px)+1rem)] z-10 flex flex-wrap items-center justify-end gap-2">
         {prev && (
           <Button asChild variant="outline" size="lg" className="mr-auto bg-card shadow-lg">
             <Link href={prev.href} aria-label={`Previous: ${prev.name}`}>

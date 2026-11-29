@@ -90,7 +90,7 @@ test("services: create, hide, edit and delete", async ({ page }) => {
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
-test("Versa Space shows its package once one is added, coming soon otherwise", async ({
+test("Versa Space shows once a package is on, and hides again when it's gone", async ({
   page,
 }, testInfo) => {
   // One studio package at a time: parallel projects would see each other's.
@@ -106,16 +106,16 @@ test("Versa Space shows its package once one is added, coming soon otherwise", a
   await page.goto("/services");
   const studio = page.locator("section#studio");
   await expect(studio.getByRole("link", { name, exact: true })).toBeVisible();
-  await expect(studio.getByText("Coming soon")).toHaveCount(0);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Versa Space/ })).not.toContainText("Coming soon");
+  await expect(page.getByRole("link", { name: /Versa Space/ })).toBeVisible();
 
   await page.goto("/admin/services");
   await page.getByRole("button", { name: `Delete ${name}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
+  // The real Versa Space package ships switched off, so the category disappears again.
   await page.goto("/services");
-  await expect(page.locator("section#studio").getByText("Coming soon")).toBeVisible();
+  await expect(page.locator("section#studio")).toHaveCount(0);
 });
 
 test("availability: validates hours and blocks/unblocks a date", async ({ page }, testInfo) => {
@@ -193,7 +193,7 @@ test("settings: saves the studio profile and rejects bad links", async ({ page }
 test("mobile: navigation menu reaches every section", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const label of ["Services", "Availability", "Portfolio", "Settings", "Account"]) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.getByRole("button", { name: "More pages" }).click();
     await page.getByRole("dialog").getByRole("link", { name: label }).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/admin/${label.toLowerCase()}`));

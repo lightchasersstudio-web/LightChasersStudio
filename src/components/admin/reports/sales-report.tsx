@@ -208,12 +208,15 @@ function WorkshopSummary({ months }: { months: SalesMonth[] }) {
         {people === 1 ? "person" : "people"} in this period (paid, confirmed or done), by price
         category. Prices are per person, before VAT.
       </p>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+      <ul className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         {rows.map((r) => (
-          <li key={r.value} className="rounded-2xl bg-muted/60 p-4">
+          <li key={r.value} className="rounded-2xl bg-muted/60 p-3 sm:p-4">
             <p className="text-sm font-semibold text-muted-foreground">{r.label}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">
-              {r.people} {r.people === 1 ? "person" : "people"}
+              {r.people}{" "}
+              <span className="block text-sm font-normal text-muted-foreground sm:inline sm:text-2xl sm:font-semibold sm:text-foreground">
+                {r.people === 1 ? "person" : "people"}
+              </span>
             </p>
             <p className="text-sm text-muted-foreground tabular-nums">{formatPeso(r.cents)}</p>
           </li>
