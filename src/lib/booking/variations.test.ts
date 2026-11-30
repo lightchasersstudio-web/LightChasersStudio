@@ -11,6 +11,7 @@ import {
   sharedDurationMinutes,
   startingPriceCents,
   variationGroups,
+  variationLabel,
 } from "./variations";
 
 const EXTRAS = {
@@ -172,5 +173,14 @@ describe("sharedDurationMinutes", () => {
         variations: [{ duration_minutes: 60 }, { duration_minutes: 120 }],
       }),
     ).toBeNull();
+  });
+});
+
+describe("variationLabel", () => {
+  it("puts the group before the option's name", () => {
+    expect(variationLabel({ name: "On-the-day Edit", group_name: "Video only" })).toBe(
+      "Video only · On-the-day Edit",
+    );
+    expect(variationLabel({ name: "Deluxe", group_name: null })).toBe("Deluxe");
   });
 });

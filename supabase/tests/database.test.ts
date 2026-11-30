@@ -789,6 +789,31 @@ describe.skipIf(!url)("database (RLS + booking rules)", () => {
       });
     });
 
+    it("saves a grouped option's name with its group", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const { rows } = await c.query<{ id: string }>(
+          `insert into public.service_variations (service_id, name, price_cents, group_name)
+           values ($1, 'On-the-day Edit', 1000000, 'Video only') returning id`,
+          [s.portrait],
+        );
+        await actAs(c, "service_role");
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "dee@example.com",
+            s.portrait,
+            manila(15, 10).toISOString(),
+            rows[0]!.id,
+          ])
+        ).rows[0]!;
+        const { rows: b } = await c.query<{ variation_name: string }>(
+          "select variation_name from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(b[0]!.variation_name).toBe("Video only · On-the-day Edit");
+      });
+    });
+
     it("shows visitors only live variations of live packages; only admins write", async () => {
       await inRollback(async (c) => {
         const s = await setupFixtures(c);

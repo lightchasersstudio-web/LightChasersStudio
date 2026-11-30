@@ -133,3 +133,8 @@ export function sharedDurationMinutes(service: {
   );
   return lengths.size === 1 ? ([...lengths][0] ?? null) : null;
 }
+
+/** An option's name as saved on bookings: "Video only · On-the-day Edit" (mirrors the DB trigger). */
+export function variationLabel(v: Pick<Variation, "name" | "group_name">): string {
+  return v.group_name ? `${v.group_name} · ${v.name}` : v.name;
+}

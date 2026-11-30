@@ -52,6 +52,7 @@ import {
   packageDurationMinutes,
   packageLabel,
   startingPriceCents,
+  variationLabel,
 } from "@/lib/booking/variations";
 import { addOnOffered, sessionEndAt } from "@/lib/booking/package-length";
 import { bookingTotals, type DepositPercents, depositPercentFor } from "@/lib/booking/pricing";
@@ -337,7 +338,9 @@ export function BookingWizard({
   // The chosen variation (owner request 2026-11-30): its price replaces the package's.
   const variation = service?.variations.find((v) => v.id === variationId);
   const packageCents = variation?.price_cents ?? service?.price_cents ?? 0;
-  const packageName = service ? packageLabel(service.name, variation?.name) : "";
+  const packageName = service
+    ? packageLabel(service.name, variation && variationLabel(variation))
+    : "";
   // Studio packages: the Studio Policy Manual on Review & pay + a few questions on Shoot details.
   const studio = needsStudioPolicy(service?.booking_category);
   const policy = studio ? studioPolicy : null;
@@ -1119,7 +1122,7 @@ export function BookingWizard({
         <BookingSummaryPanel
           className={cn(last && "max-lg:hidden")}
           service={service ?? null}
-          variationName={variation?.name ?? null}
+          variationName={variation ? variationLabel(variation) : null}
           lengthMinutes={lengthMinutes}
           addOns={chosenAddOns}
           startAt={startAt || null}
