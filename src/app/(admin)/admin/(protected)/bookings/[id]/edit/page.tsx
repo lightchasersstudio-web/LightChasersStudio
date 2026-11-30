@@ -68,6 +68,7 @@ async function EditBooking({ params }: Pick<PageProps<"/admin/bookings/[id]/edit
         initial={{
           bookingId: b.id,
           serviceId: b.service_id,
+          variationId: b.variation_id ?? "",
           date: format(start, "yyyy-MM-dd"),
           time: format(start, "HH:mm"),
           // The stored total includes add-ons and VAT; the form edits the package part.
@@ -95,6 +96,12 @@ async function EditBooking({ params }: Pick<PageProps<"/admin/bookings/[id]/edit
           priceCents: s.price_cents,
           active: s.is_active,
           rescheduleFeeCents: s.reschedule_fee_cents,
+          variations: s.variations.map((v) => ({
+            id: v.id,
+            name: v.name,
+            priceCents: v.price_cents,
+            active: v.is_active,
+          })),
         }))}
         addOnCatalog={addOns.map((a) => ({
           id: a.id,

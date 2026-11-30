@@ -5,6 +5,7 @@ import { CalendarIcon, CameraIcon, ChevronDownIcon, CirclePlusIcon } from "lucid
 import type { WizardService } from "@/components/booking/booking-wizard";
 import { Sparkle } from "@/components/shared/sparkle";
 import { formatSummaryWhen } from "@/lib/booking/booking-summary";
+import { packageLabel } from "@/lib/booking/variations";
 import { cn } from "@/lib/utils";
 import { formatDuration } from "@/lib/utils/format";
 import { formatPeso } from "@/lib/utils/money";
@@ -12,6 +13,8 @@ import type { PublicAddOn } from "@/server/queries/public";
 
 type Props = {
   service: WizardService | null;
+  /** The chosen variation's name, shown after the package's. */
+  variationName?: string | null;
   addOns: PublicAddOn[];
   startAt: string | null;
   endAt: string | null;
@@ -82,6 +85,7 @@ export function BookingSummaryPanel(props: Props) {
 
 function Rows({
   service,
+  variationName,
   addOns,
   startAt,
   endAt,
@@ -114,7 +118,7 @@ function Rows({
         <li className="flex gap-2.5">
           <CameraIcon className="mt-0.5 size-4 shrink-0 text-terracotta-ink" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{service.name}</span>
+            <span className="block font-semibold">{packageLabel(service.name, variationName)}</span>
             <span className="text-muted-foreground">
               {service.duration_minutes !== null &&
                 `${formatDuration(service.duration_minutes)} · `}

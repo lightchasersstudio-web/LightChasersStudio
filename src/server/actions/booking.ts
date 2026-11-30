@@ -12,6 +12,7 @@ import { rescheduleFeeNotice } from "@/lib/booking/reschedule-fee";
 import { cleanSignature, signatureMatches } from "@/lib/booking/signature";
 import type { BookingSummary } from "@/lib/booking/booking-summary";
 import { bookingTotals, depositPercentFor, depositPercents } from "@/lib/booking/pricing";
+import { packageLabel } from "@/lib/booking/variations";
 import { attendeesCents, workshopPrices } from "@/lib/booking/workshop";
 import { getPublicEnv } from "@/lib/env";
 import { createCheckoutSession, paymongoConfigured } from "@/lib/payments/paymongo";
@@ -70,26 +71,33 @@ export async function submitBooking(
     // Refuse before holding a slot if a deposit is due but payments aren't set up
     // (checked before Turnstile so visitors get the clear message, not a security error).
     if (!paymongoConfigured()) {
-      const [{ data: service }, { data: settings }, { data: addOns }] = await Promise.all([
-        supabase
-          .from("services")
-          .select(
-            "price_cents, deposit_cents, deposit_group, category, workshop_regular_enabled, workshop_early_bird_enabled, workshop_early_bird_price_cents, workshop_student_enabled, workshop_student_price_cents",
-          )
-          .eq("id", v.serviceId)
-          .maybeSingle(),
-        supabase
-          .from("business_settings")
-          .select("default_deposit_percent, events_deposit_percent, vat_percent")
-          .single(),
-        supabase.from("add_ons").select("price_cents").in("id", v.addOnIds),
-      ]);
+      const [{ data: service }, { data: settings }, { data: addOns }, { data: variation }] =
+        await Promise.all([
+          supabase
+            .from("services")
+            .select(
+              "price_cents, deposit_cents, deposit_group, category, workshop_regular_enabled, workshop_early_bird_enabled, workshop_early_bird_price_cents, workshop_student_enabled, workshop_student_price_cents",
+            )
+            .eq("id", v.serviceId)
+            .maybeSingle(),
+          supabase
+            .from("business_settings")
+            .select("default_deposit_percent, events_deposit_percent, vat_percent")
+            .single(),
+          supabase.from("add_ons").select("price_cents").in("id", v.addOnIds),
+          supabase
+            .from("service_variations")
+            .select("price_cents")
+            .eq("id", v.variationId || "00000000-0000-0000-0000-000000000000")
+            .eq("service_id", v.serviceId)
+            .maybeSingle(),
+        ]);
       const { deposit } = bookingTotals({
         // Workshops are priced per person, by category.
         packageCents:
           service?.category === "workshop"
             ? attendeesCents((v.attendees ?? []).slice(0, v.participants), workshopPrices(service))
-            : (service?.price_cents ?? 0),
+            : (variation?.price_cents ?? service?.price_cents ?? 0),
         addOnsCents: (addOns ?? []).reduce((sum, a) => sum + a.price_cents, 0),
         vatPercent: settings?.vat_percent ?? 0,
         fixedDepositCents: service?.deposit_cents ?? null,
@@ -163,6 +171,7 @@ export async function submitBooking(
         p_special_requests: v.specialRequests ?? undefined,
         p_messenger: v.messenger ?? undefined,
         p_add_on_ids: v.addOnIds,
+        p_variation_id: v.variationId || undefined,
         p_pay_in_full: v.payInFull,
         // Workshops: names for the certificates (only as many as are coming).
         // Workshops: each person's certificate name, category and student ID.
@@ -185,16 +194,18 @@ export async function submitBooking(
         ? "startAt"
         : code === "add_on_unavailable"
           ? "addOnIds"
-          : code === "workshop_full" || code === "invalid_participants"
-            ? "participants"
-            : code === "invalid_attendees" ||
-                code === "attendee_contact_required" ||
-                code === "category_unavailable" ||
-                code === "student_id_required" ||
-                code === "early_bird_closed" ||
-                code === "early_bird_full"
-              ? "attendees"
-              : null;
+          : code === "variation_required" || code === "variation_unavailable"
+            ? "variationId"
+            : code === "workshop_full" || code === "invalid_participants"
+              ? "participants"
+              : code === "invalid_attendees" ||
+                  code === "attendee_contact_required" ||
+                  code === "category_unavailable" ||
+                  code === "student_id_required" ||
+                  code === "early_bird_closed" ||
+                  code === "early_bird_full"
+                ? "attendees"
+                : null;
       return fail(BOOKING_ERRORS[code]!, field ? { [field]: [BOOKING_ERRORS[code]!] } : undefined);
     }
 
@@ -259,7 +270,7 @@ async function startCheckout(
   try {
     const { data: booking } = await createAdminClient()
       .from("bookings")
-      .select("price_cents, service:services(name)")
+      .select("price_cents, variation_name, service:services(name)")
       .eq("id", bookingId)
       .single();
     // What the client is paying for, on the checkout page and PayMongo's receipt.
@@ -273,7 +284,7 @@ async function startCheckout(
       referenceCode: reference,
       amountCents,
       kind,
-      description: `${kind} · ${booking?.service?.name ?? "Photo session"} (${reference})`,
+      description: `${kind} · ${packageLabel(booking?.service?.name ?? "Photo session", booking?.variation_name)} (${reference})`,
       // A balance is paid from /booking, so the client goes back there.
       successUrl:
         purpose === "balance"

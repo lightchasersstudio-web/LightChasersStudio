@@ -63,6 +63,12 @@ async function NewBooking({
         name: s.name,
         priceCents: s.price_cents,
         active: s.is_active,
+        variations: s.variations.map((v) => ({
+          id: v.id,
+          name: v.name,
+          priceCents: v.price_cents,
+          active: v.is_active,
+        })),
       }))}
       addOnCatalog={addOns.map((a) => ({
         id: a.id,

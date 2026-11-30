@@ -2,6 +2,7 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 
+import { liveVariations, type Variation } from "@/lib/booking/variations";
 import { TAGS } from "@/lib/cache-tags";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Tables } from "@/types/database.types";
@@ -10,10 +11,26 @@ import type { Tables } from "@/types/database.types";
 // updateTag(), so edits show up on the next request. cacheLife("days") is only
 // a safety net in case an invalidation is ever missed.
 
-export type PublicService = Tables<"services">;
+/** A package with its live variations (empty = booked at its own price). */
+export type PublicService = Tables<"services"> & { variations: Variation[] };
+
+// RLS shows anon only live variations of live packages.
+const SERVICE_SELECT =
+  "*, variations:service_variations(id, name, description, price_cents, inclusions, is_active, sort_order)";
+
+function withVariations<T extends { variations: Parameters<typeof liveVariations>[0] }>(
+  row: T,
+): Omit<T, "variations"> & { variations: Variation[] } {
+  return { ...row, variations: liveVariations(row.variations) };
+}
 /** A portfolio photo, with the package it shows when linked (null if unlinked or hidden). */
 export type PublicPhoto = Tables<"portfolio_images"> & {
-  service: Pick<Tables<"services">, "slug" | "name"> | null;
+  service:
+    | (Pick<Tables<"services">, "slug" | "name"> & {
+        /** Ids of its live variations, so "Book this package" can open them first. */
+        variations: { id: string }[];
+      })
+    | null;
 };
 export type PublicSettings = Pick<
   Tables<"business_settings">,
@@ -71,13 +88,13 @@ export async function listActiveServices(): Promise<PublicService[]> {
   cacheLife("days");
   const { data, error } = await createPublicClient()
     .from("services")
-    .select("*")
+    .select(SERVICE_SELECT)
     .eq("is_active", true)
     .neq("category", "workshop")
     .order("sort_order")
     .order("created_at");
   if (error) throw error;
-  return data;
+  return data.map(withVariations);
 }
 
 export async function getActiveServiceBySlug(slug: string): Promise<PublicService | null> {
@@ -86,13 +103,13 @@ export async function getActiveServiceBySlug(slug: string): Promise<PublicServic
   cacheLife("days");
   const { data, error } = await createPublicClient()
     .from("services")
-    .select("*")
+    .select(SERVICE_SELECT)
     .eq("slug", slug)
     .eq("is_active", true)
     .neq("category", "workshop")
     .maybeSingle();
   if (error) throw error;
-  return data;
+  return data ? withVariations(data) : null;
 }
 
 /** The workshop clients can book from the floating button (first active one), or null. */
@@ -102,14 +119,14 @@ export async function getActiveWorkshop(): Promise<PublicService | null> {
   cacheLife("days");
   const { data, error } = await createPublicClient()
     .from("services")
-    .select("*")
+    .select(SERVICE_SELECT)
     .eq("is_active", true)
     .eq("category", "workshop")
     .order("sort_order")
     .limit(1)
     .maybeSingle();
   if (error) throw error;
-  return data;
+  return data ? withVariations(data) : null;
 }
 
 /** People signed up (or holding a seat while paying) for a workshop. Not cached: it changes with every sign-up. */
@@ -137,7 +154,7 @@ export async function listPortfolio(): Promise<PublicPhoto[]> {
   const { data, error } = await createPublicClient()
     .from("portfolio_images")
     // RLS only exposes active services to anon, so a hidden package joins as null.
-    .select("*, service:services(slug, name)")
+    .select("*, service:services(slug, name, variations:service_variations(id))")
     .order("sort_order")
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -151,7 +168,7 @@ export async function listFeaturedPhotos(limit: number): Promise<PublicPhoto[]> 
   const { data, error } = await createPublicClient()
     .from("portfolio_images")
     // RLS only exposes active services to anon, so a hidden package joins as null.
-    .select("*, service:services(slug, name)")
+    .select("*, service:services(slug, name, variations:service_variations(id))")
     .eq("is_featured", true)
     .order("sort_order")
     .limit(limit);
@@ -173,7 +190,7 @@ export async function listPackagePhotos(
   const { data, error } = await createPublicClient()
     .from("portfolio_images")
     // RLS only exposes active services to anon, so a hidden package joins as null.
-    .select("*, service:services(slug, name)")
+    .select("*, service:services(slug, name, variations:service_variations(id))")
     .or(`service_id.eq.${service.id},category.eq.${service.category}`)
     .order("sort_order")
     .order("created_at", { ascending: false })

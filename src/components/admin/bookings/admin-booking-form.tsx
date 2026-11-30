@@ -32,6 +32,8 @@ export type PackageChoice = {
   active: boolean;
   /** Added (before VAT) when an existing booking is moved; 0 = free. */
   rescheduleFeeCents?: number;
+  /** The package's variations (owner request 2026-11-30), hidden ones included. */
+  variations: { id: string; name: string; priceCents: number; active: boolean }[];
 };
 
 const DEPOSITS = [
@@ -59,6 +61,7 @@ export function AdminBookingForm({
     resolver: zodResolver(adminBookingSchema),
     defaultValues: {
       serviceId: packages[0]?.id ?? "",
+      variationId: "",
       date: initialDate ?? "",
       time: initialTime ?? "",
       price: packages[0] ? centsToPesoInput(packages[0].priceCents) : "",
@@ -79,9 +82,9 @@ export function AdminBookingForm({
     },
   });
   useUnsavedChangesWarning(form.formState.isDirty);
-  const [serviceId, deposit, price, addOns] = useWatch({
+  const [serviceId, deposit, price, addOns, variationId] = useWatch({
     control: form.control,
-    name: ["serviceId", "deposit", "price", "addOns"],
+    name: ["serviceId", "deposit", "price", "addOns", "variationId"],
   });
 
   // A newly chosen package starts from its listed price (staff can still change it).
@@ -93,7 +96,23 @@ export function AdminBookingForm({
     }
     const pkg = packages.find((p) => p.id === serviceId);
     if (pkg) form.setValue("price", centsToPesoInput(pkg.priceCents));
+    // Variations belong to one package: a new package starts with none chosen.
+    form.setValue("variationId", "");
   }, [serviceId, packages, form]);
+
+  // Picking an option starts from its price (staff can still change it).
+  const variationChoices = packages.find((p) => p.id === serviceId)?.variations ?? [];
+  const firstVariationRun = useRef(true);
+  useEffect(() => {
+    if (firstVariationRun.current) {
+      firstVariationRun.current = false;
+      return;
+    }
+    const chosen = variationChoices.find((v) => v.id === variationId);
+    if (chosen) form.setValue("price", centsToPesoInput(chosen.priceCents));
+    // Only when the option changes, not when the list is rebuilt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variationId, form]);
 
   async function save(allowOutsideHours: boolean) {
     form.setValue("allowOutsideHours", allowOutsideHours);
@@ -122,6 +141,21 @@ export function AdminBookingForm({
             }))}
             description="Changing the package resets the price."
           />
+          {variationChoices.length > 0 && (
+            <SelectField
+              control={form.control}
+              name="variationId"
+              label="Option"
+              options={[
+                { value: "", label: "No option (package price)" },
+                ...variationChoices.map((v) => ({
+                  value: v.id,
+                  label: v.active ? v.name : `${v.name} (hidden)`,
+                })),
+              ]}
+              description="Picking an option sets its price."
+            />
+          )}
           <TextField
             control={form.control}
             name="price"

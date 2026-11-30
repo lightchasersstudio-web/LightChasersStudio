@@ -31,6 +31,7 @@ import {
 } from "@/components/booking/booking-draft";
 import { BookingSummaryPanel } from "@/components/booking/booking-summary-panel";
 import { SlotPicker } from "@/components/booking/slot-picker";
+import { VariationPicker } from "@/components/booking/variation-picker";
 import { StudentIdUpload } from "@/components/booking/student-id-upload";
 import { Turnstile } from "@/components/booking/turnstile";
 import { Sparkle } from "@/components/shared/sparkle";
@@ -46,6 +47,7 @@ import {
   STUDIO_POLICY_TITLE,
 } from "@/lib/booking/policy";
 import { signatureMatches } from "@/lib/booking/signature";
+import { packageLabel, startingPriceCents } from "@/lib/booking/variations";
 import { addOnOffered, sessionEndAt } from "@/lib/booking/package-length";
 import { bookingTotals, type DepositPercents, depositPercentFor } from "@/lib/booking/pricing";
 import {
@@ -86,7 +88,7 @@ const PACKAGE_STEPS: Step[] = [
     title: "Your details",
     fields: ["fullName", "email", "phone", "preferredContact", "messenger", "consent"],
   },
-  { id: "package", title: "Package", fields: ["serviceId", "addOnIds"] },
+  { id: "package", title: "Package", fields: ["serviceId", "variationId", "addOnIds"] },
   { id: "when", title: "Date & time", fields: ["startAt"] },
   {
     id: "extras",
@@ -127,6 +129,7 @@ export type WizardService = Pick<
   | "deposit_group"
   | "booking_category"
   | "duration_minutes"
+  | "variations"
 > & {
   /** The package's contract (null = none) and its fingerprint (see lib/booking/contract). */
   contract: string | null;
@@ -139,6 +142,7 @@ export function BookingWizard({
   services,
   addOns,
   initialServiceId,
+  initialVariationId = null,
   businessName,
   depositPercents,
   vatPercent,
@@ -151,6 +155,8 @@ export function BookingWizard({
   services: WizardService[];
   addOns: PublicAddOn[];
   initialServiceId: string | null;
+  /** A variation picked on the package page ("Book" on its card). */
+  initialVariationId?: string | null;
   businessName: string;
   /** Down payment % for studio packages and events; each package says which it uses. */
   depositPercents: DepositPercents;
@@ -196,6 +202,7 @@ export function BookingWizard({
     messenger: "",
     consent: false as unknown as true,
     serviceId: initialServiceId ?? "",
+    variationId: initialVariationId ?? "",
     addOnIds: [],
     startAt: workshop?.startAt ?? "",
     location: "",
@@ -239,6 +246,14 @@ export function BookingWizard({
       serviceId:
         initialServiceId ??
         (services.some((s) => s.id === draft.serviceId) ? (draft.serviceId ?? "") : ""),
+      // Same for its variation; an old one is kept only if that package still offers it.
+      variationId: initialServiceId
+        ? (initialVariationId ?? "")
+        : services
+              .find((s) => s.id === draft.serviceId)
+              ?.variations.some((v) => v.id === draft.variationId)
+          ? (draft.variationId ?? "")
+          : "",
       addOnIds: (draft.addOnIds ?? []).filter((id) =>
         addOns.some((a) => a.id === id && addOnOffered(a, draft.serviceId ?? "")),
       ),
@@ -267,6 +282,7 @@ export function BookingWizard({
   }
   const [
     serviceId,
+    variationId,
     startAt,
     preferredContact,
     addOnIds,
@@ -278,6 +294,7 @@ export function BookingWizard({
     control: form.control,
     name: [
       "serviceId",
+      "variationId",
       "startAt",
       "preferredContact",
       "addOnIds",
@@ -312,6 +329,10 @@ export function BookingWizard({
   /** Index of a step by id (-1 when this flow doesn't have it). */
   const at = (id: Step["id"]) => STEPS.findIndex((s) => s.id === id);
   const service = services.find((s) => s.id === serviceId);
+  // The chosen variation (owner request 2026-11-30): its price replaces the package's.
+  const variation = service?.variations.find((v) => v.id === variationId);
+  const packageCents = variation?.price_cents ?? service?.price_cents ?? 0;
+  const packageName = service ? packageLabel(service.name, variation?.name) : "";
   // Studio packages: the Studio Policy Manual on Review & pay + a few questions on Shoot details.
   const studio = needsStudioPolicy(service?.booking_category);
   const policy = studio ? studioPolicy : null;
@@ -328,7 +349,7 @@ export function BookingWizard({
   // Mirrors create_booking, which recomputes both on the server.
   const { subtotal, vat, total, deposit } = service
     ? bookingTotals({
-        packageCents: workshop ? attendeesCents(people_, workshop.prices) : service.price_cents,
+        packageCents: workshop ? attendeesCents(people_, workshop.prices) : packageCents,
         addOnsCents: chosenAddOns.reduce((sum, a) => sum + a.price_cents, 0),
         vatPercent,
         fixedDepositCents: service.deposit_cents,
@@ -392,6 +413,11 @@ export function BookingWizard({
 
   async function next() {
     if (!(await form.trigger(STEPS[step]!.fields))) return;
+    // A package with variations is booked through one of them.
+    if (stepId === "package" && service && service.variations.length > 0 && !variation) {
+      form.setError("variationId", { message: "Pick one of the options." }, { shouldFocus: true });
+      return;
+    }
     // Say so now rather than at payment if there aren't enough seats left.
     const seatsLeft = workshop?.seatsLeft ?? null;
     if (stepId === "extras" && seatsLeft !== null && people > seatsLeft) {
@@ -477,7 +503,7 @@ export function BookingWizard({
         if (service) {
           rememberBooking({
             reference: result.data.reference,
-            title: `${service.name} · ${businessName}`,
+            title: `${packageName} · ${businessName}`,
             startAt,
             endAt,
             location: (workshop ? workshop.location : location) || null,
@@ -692,6 +718,11 @@ export function BookingWizard({
                                   checked={checked}
                                   onChange={() => {
                                     field.onChange(s.id);
+                                    // A package with a single option has it chosen for them.
+                                    form.setValue(
+                                      "variationId",
+                                      s.variations.length === 1 ? s.variations[0]!.id : "",
+                                    );
                                     form.setValue("startAt", "");
                                     // Drop add-ons the new package doesn't offer.
                                     form.setValue(
@@ -718,7 +749,8 @@ export function BookingWizard({
                                 </span>
                                 <span className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
                                   <span className="font-bold text-foreground">
-                                    {formatPeso(s.price_cents)}
+                                    {s.variations.length > 0 && "from "}
+                                    {formatPeso(startingPriceCents(s))}
                                   </span>
                                   {s.duration_minutes !== null && (
                                     <span className="flex items-center gap-1">
@@ -739,6 +771,15 @@ export function BookingWizard({
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                       </Field>
                     )}
+                  />
+                )}
+
+                {stepId === "package" && !workshop && service && service.variations.length > 0 && (
+                  <VariationPicker
+                    control={form.control}
+                    name="variationId"
+                    packageName={service.name}
+                    variations={service.variations}
                   />
                 )}
 
@@ -908,7 +949,7 @@ export function BookingWizard({
                       ) : (
                         <ReviewRow
                           label="Package"
-                          value={service.name}
+                          value={packageName}
                           onEdit={() => goTo(at("package"))}
                         />
                       )}
@@ -964,7 +1005,7 @@ export function BookingWizard({
                       ) : (
                         <div className="flex justify-between gap-4">
                           <span>Package price</span>
-                          <span className="font-bold">{formatPeso(service.price_cents)}</span>
+                          <span className="font-bold">{formatPeso(packageCents)}</span>
                         </div>
                       )}
                       {chosenAddOns.map((a) => (
@@ -1038,7 +1079,7 @@ export function BookingWizard({
                     {service.contract && (
                       <PackageContract
                         form={form}
-                        packageName={service.name}
+                        packageName={packageName}
                         contract={service.contract}
                         fullName={form.getValues("fullName")}
                       />
@@ -1055,6 +1096,7 @@ export function BookingWizard({
         <BookingSummaryPanel
           className={cn(last && "max-lg:hidden")}
           service={service ?? null}
+          variationName={variation?.name ?? null}
           addOns={chosenAddOns}
           startAt={startAt || null}
           endAt={endAt}
@@ -1072,7 +1114,9 @@ export function BookingWizard({
               ? `${people} ${people === 1 ? "person" : "people"} · ${formatPeso(
                   attendeesCents(people_, workshop.prices),
                 )}`
-              : null
+              : variation
+                ? formatPeso(variation.price_cents)
+                : null
           }
         />
       </div>

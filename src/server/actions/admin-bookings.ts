@@ -72,8 +72,26 @@ export async function getAdminMonthSlots(input: unknown): Promise<ActionResult<M
  * Staff book a client in. admin_create_booking is service-role only, so it runs
  * through the admin client after adminAction() has confirmed the caller is an admin.
  */
+/** The chosen variation's id and name, if it belongs to the package (hidden ones allowed). */
+async function staffVariation(serviceId: string, variationId: string | null) {
+  if (!variationId) return { ok: true as const, variation: null };
+  const { data, error } = await createAdminClient()
+    .from("service_variations")
+    .select("id, name")
+    .eq("id", variationId)
+    .eq("service_id", serviceId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { ok: true as const, variation: data } : { ok: false as const };
+}
+
+const VARIATION_GONE = "That option isn't part of this package any more. Pick another.";
+
 export async function createAdminBooking(input: unknown): Promise<ActionResult<{ id: string }>> {
   return adminAction(adminBookingSchema, input, async (v, ctx) => {
+    const chosen = await staffVariation(v.serviceId, v.variationId);
+    if (!chosen.ok) return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
+
     const { data, error } = await createAdminClient()
       .rpc("admin_create_booking", {
         p_full_name: v.fullName,
@@ -113,9 +131,18 @@ export async function createAdminBooking(input: unknown): Promise<ActionResult<{
       throw error;
     }
 
+    if (chosen.variation) {
+      const { error: variationError } = await createAdminClient()
+        .from("bookings")
+        .update({ variation_id: chosen.variation.id, variation_name: chosen.variation.name })
+        .eq("id", data.booking_id);
+      if (variationError) throw variationError;
+    }
+
     await audit(ctx, "booking.create", "booking", data.booking_id, {
       reference: data.reference_code,
       consent: `admin-${CONSENT_VERSION}`,
+      ...(chosen.variation ? { variation: chosen.variation.name } : {}),
     });
     const record = await loadBookingRecord({ id: data.booking_id });
     if (record) await notifyBookingConfirmed(record);
@@ -308,12 +335,19 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
     const { data: before, error: beforeError } = await ctx.supabase
       .from("bookings")
       .select(
-        "start_at, service_id, price_cents, vat_cents, add_ons:booking_add_ons(name, price_cents)",
+        "start_at, service_id, variation_id, variation_name, price_cents, vat_cents, add_ons:booking_add_ons(name, price_cents)",
       )
       .eq("id", v.bookingId)
       .maybeSingle();
     if (beforeError) throw beforeError;
     if (!before) return fail("Booking not found.");
+    // A new option is checked against the package; an unchanged one (even if since
+    // deleted, leaving only its saved name) is left alone.
+    const variationChanged = (v.variationId ?? null) !== before.variation_id;
+    const chosen = variationChanged
+      ? await staffVariation(v.serviceId, v.variationId)
+      : { ok: true as const, variation: null };
+    if (!chosen.ok) return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
 
     // Moved to a new date or time: add the package's rescheduling fee as a line
     // on the booking (unless staff waived it), so it counts towards the balance.
@@ -372,6 +406,17 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       throw error;
     }
 
+    if (variationChanged) {
+      const { error: variationError } = await createAdminClient()
+        .from("bookings")
+        .update({
+          variation_id: chosen.variation?.id ?? null,
+          variation_name: chosen.variation?.name ?? null,
+        })
+        .eq("id", v.bookingId);
+      if (variationError) throw variationError;
+    }
+
     // Moved with the fee: the client has used their one reschedule (studio policy 1.4).
     // A free move (fee unticked, e.g. force majeure) doesn't count.
     const usedReschedule = moved && v.addRescheduleFee;
@@ -388,6 +433,7 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       before: {
         start_at: before.start_at,
         service_id: before.service_id,
+        variation: before.variation_name,
         price_cents: before.price_cents,
         vat_cents: before.vat_cents,
         add_ons: before.add_ons,
@@ -395,6 +441,7 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       after: {
         start_at: v.startAt,
         service_id: v.serviceId,
+        variation: variationChanged ? (chosen.variation?.name ?? null) : before.variation_name,
         price_cents: record?.summary.priceCents ?? null,
         add_ons: addOns,
       },
