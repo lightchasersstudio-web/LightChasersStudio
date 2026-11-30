@@ -7,6 +7,7 @@ const db = {
   insertError: null as { code: string } | null,
   rpc: vi.fn(),
   deleted: vi.fn(),
+  processed: vi.fn(),
 };
 const notify = vi.fn();
 
@@ -17,7 +18,13 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
       insert: async () => ({ error: db.insertError }),
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: { id: "p-1" }, error: null }) }),
+      }),
       delete: () => ({ eq: async (...args: unknown[]) => db.deleted(...args) }),
+      update: (values: unknown) => ({
+        eq: async (...args: unknown[]) => db.processed(values, ...args),
+      }),
     }),
     rpc: (...args: unknown[]) => ({ single: async () => db.rpc(...args) }),
   }),
@@ -26,6 +33,8 @@ vi.mock("@/server/queries/booking-record", () => ({
   loadBookingRecord: async () => ({ id: "b-1" }),
 }));
 vi.mock("@/server/booking-notifications", () => ({ notifyBookingReceived: notify }));
+const receipt = vi.fn();
+vi.mock("@/server/receipts", () => ({ emailReceipt: receipt }));
 
 const { POST } = await import("./route");
 
@@ -64,7 +73,9 @@ beforeEach(() => {
     error: null,
   });
   db.deleted.mockReset().mockResolvedValue({ error: null });
+  db.processed.mockReset().mockResolvedValue({ error: null });
   notify.mockReset();
+  receipt.mockReset();
 });
 
 describe("PayMongo webhook", () => {
@@ -84,7 +95,13 @@ describe("PayMongo webhook", () => {
       p_amount_cents: 105000,
       p_raw: event,
     });
+    expect(db.processed).toHaveBeenCalledWith(
+      { processed_at: expect.any(String) },
+      "event_id",
+      expect.any(String),
+    );
     expect(notify).toHaveBeenCalledTimes(1);
+    expect(receipt).toHaveBeenCalledWith("p-1");
   });
 
   it("acknowledges a repeated event without settling it again", async () => {
