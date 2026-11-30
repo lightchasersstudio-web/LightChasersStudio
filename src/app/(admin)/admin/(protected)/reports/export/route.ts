@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BUSINESS_TZ } from "@/lib/utils/business-date";
 import { toCsv } from "@/lib/utils/csv";
 import { assertAdmin } from "@/server/auth";
+import { packageLabel } from "@/lib/booking/variations";
 
 const pesos = (cents: number) => cents / 100;
 
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      "reference_code, status, source, start_at, contact_name, contact_phone, price_cents, vat_cents, service:services(name), add_ons:booking_add_ons(name, price_cents), client:clients(email), payments(provider, amount_cents, status)",
+      "reference_code, status, source, start_at, contact_name, contact_phone, price_cents, vat_cents, variation_name, service:services(name), add_ons:booking_add_ons(name, price_cents), client:clients(email), payments(provider, amount_cents, status)",
     )
     .gte("start_at", start.toISOString())
     .lt("start_at", end.toISOString())
@@ -50,7 +51,7 @@ export async function GET(req: Request) {
       b.contact_name,
       b.contact_phone,
       b.client?.email ?? "",
-      b.service?.name ?? "",
+      packageLabel(b.service?.name ?? "", b.variation_name),
       b.add_ons.map((a) => `${a.name} (${pesos(a.price_cents)})`).join("; "),
       pesos(b.price_cents - b.vat_cents),
       pesos(b.vat_cents),

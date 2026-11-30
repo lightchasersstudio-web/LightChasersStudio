@@ -172,6 +172,7 @@ async function Workshop() {
                 booking_category: workshop.booking_category,
                 duration_minutes: workshop.duration_minutes,
                 reschedule_fee_cents: workshop.reschedule_fee_cents,
+                variations: [],
                 ...contractForWizard(workshop.contract),
               },
             ]}

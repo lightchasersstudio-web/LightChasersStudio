@@ -5,6 +5,7 @@ import { needsStudioPolicy } from "@/lib/booking/policy";
 import type { BookingStatus } from "@/lib/booking/status";
 import { createClient } from "@/lib/supabase/server";
 import { businessDayRange } from "@/lib/utils/business-date";
+import { packageLabel } from "@/lib/booking/variations";
 
 /** Everything the shoot-day check-in card shows (Today page and booking page). */
 export type CheckInBooking = {
@@ -33,7 +34,7 @@ export type CheckInBooking = {
 
 /** The booking columns the card needs. */
 export const CHECK_IN_COLUMNS =
-  "id, reference_code, status, start_at, end_at, has_end_time, contact_name, contact_phone, participants, special_requests, sensitive_shoot, pets_or_messy, bts_opt_out, price_cents, id_checked_at, inspected_in_at, inspected_out_at, security_deposit_cents, security_deposit_method, security_deposit_collected_at, security_deposit_returned_cents, security_deposit_returned_at, security_deposit_note, service:services(name, booking_category), payments(amount_cents, status)";
+  "id, reference_code, status, start_at, end_at, has_end_time, contact_name, contact_phone, participants, special_requests, sensitive_shoot, pets_or_messy, bts_opt_out, price_cents, id_checked_at, inspected_in_at, inspected_out_at, security_deposit_cents, security_deposit_method, security_deposit_collected_at, security_deposit_returned_cents, security_deposit_returned_at, security_deposit_note, variation_name, service:services(name, booking_category), payments(amount_cents, status)";
 
 type Row = {
   id: string;
@@ -42,6 +43,7 @@ type Row = {
   start_at: string;
   end_at: string;
   has_end_time: boolean;
+  variation_name: string | null;
   contact_name: string;
   contact_phone: string;
   participants: number;
@@ -72,7 +74,7 @@ export function toCheckIn(r: Row, suggestedDepositCents: number): CheckInBooking
     endAt: r.has_end_time ? r.end_at : null,
     contactName: r.contact_name,
     contactPhone: r.contact_phone,
-    serviceName: r.service?.name ?? "Session",
+    serviceName: packageLabel(r.service?.name ?? "Session", r.variation_name),
     studio: needsStudioPolicy(r.service?.booking_category),
     participants: r.participants,
     specialRequests: r.special_requests,

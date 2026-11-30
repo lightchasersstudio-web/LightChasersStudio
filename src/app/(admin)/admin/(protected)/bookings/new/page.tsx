@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/server/auth";
 import { listAddOnsForAdmin } from "@/server/queries/add-ons";
 import { listServicesForAdmin } from "@/server/queries/services";
+import { variationLabel } from "@/lib/booking/variations";
 
 export const metadata: Metadata = { title: "New booking" };
 
@@ -63,6 +64,12 @@ async function NewBooking({
         name: s.name,
         priceCents: s.price_cents,
         active: s.is_active,
+        variations: s.variations.map((v) => ({
+          id: v.id,
+          name: variationLabel(v),
+          priceCents: v.price_cents,
+          active: v.is_active,
+        })),
       }))}
       addOnCatalog={addOns.map((a) => ({
         id: a.id,

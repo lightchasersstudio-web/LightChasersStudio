@@ -589,6 +589,254 @@ describe.skipIf(!url)("database (RLS + booking rules)", () => {
       expect(rows[0].hold_expires_at).toBeNull();
     });
   });
+  describe("package variations", () => {
+    const WITH_VARIATION = `select * from public.create_booking(
+      p_full_name => 'Ana Cruz', p_email => $1, p_phone => '09171234567',
+      p_preferred_contact => 'email', p_consent_version => 'v1', p_service_id => $2,
+      p_start_at => $3, p_variation_id => $4)`;
+
+    async function variations(c: PoolClient, serviceId: string) {
+      const { rows } = await c.query<{ id: string; name: string }>(
+        `insert into public.service_variations (service_id, name, price_cents, inclusions, is_active, sort_order)
+         values ($1, 'Basic', 100000, '["1 photographer"]', true, 0),
+                ($1, 'Full', 600000, '[]', true, 1),
+                ($1, 'Retired', 50000, '[]', false, 2)
+         returning id, name`,
+        [serviceId],
+      );
+      const id = (name: string) => rows.find((r) => r.name === name)!.id;
+      return { basic: id("Basic"), full: id("Full"), retired: id("Retired") };
+    }
+
+    it("books at the variation's price and keeps its name on the booking", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const v = await variations(c, s.portrait);
+        await actAs(c, "service_role");
+
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "ana@example.com",
+            s.portrait,
+            manila(10, 10).toISOString(),
+            v.basic,
+          ])
+        ).rows[0]!;
+        expect(booked.deposit_cents).toBe(30000); // 30% of the variation's ₱1,000, not ₱3,500
+        const { rows } = await c.query(
+          "select price_cents, variation_id, variation_name from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(rows[0]).toEqual({
+          price_cents: 100000,
+          variation_id: v.basic,
+          variation_name: "Basic",
+        });
+
+        // Renaming or deleting the variation never changes the booking's copy.
+        await c.query("reset role");
+        await c.query("delete from public.service_variations where id = $1", [v.basic]);
+        const after = await c.query(
+          "select variation_id, variation_name from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(after.rows[0]).toEqual({ variation_id: null, variation_name: "Basic" });
+      });
+    });
+
+    it("needs one of the package's live variations when it has any", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const v = await variations(c, s.portrait);
+        const other = await variations(c, s.wedding);
+        await actAs(c, "service_role");
+        const at = manila(10, 10).toISOString();
+
+        expect(
+          await expectFailure(c, CREATE, [
+            "Ana Cruz",
+            "ana@example.com",
+            "09171234567",
+            s.portrait,
+            at,
+          ]),
+        ).toContain("variation_required");
+        expect(
+          await expectFailure(c, WITH_VARIATION, ["ana@example.com", s.portrait, at, v.retired]),
+        ).toContain("variation_unavailable");
+        expect(
+          await expectFailure(c, WITH_VARIATION, ["ana@example.com", s.portrait, at, other.basic]),
+        ).toContain("variation_unavailable");
+        // A package without variations refuses one, and books at its own price without.
+        expect(
+          await expectFailure(c, WITH_VARIATION, ["ana@example.com", s.free, at, v.basic]),
+        ).toContain("variation_unavailable");
+      });
+    });
+
+    it("caps a fixed package deposit at a cheaper variation's total", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        // Test Wedding has a fixed ₱2,000 deposit; this option costs ₱1,000.
+        const v = await variations(c, s.wedding);
+        await actAs(c, "service_role");
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "bea@example.com",
+            s.wedding,
+            manila(11, 10).toISOString(),
+            v.basic,
+          ])
+        ).rows[0]!;
+        expect(booked.deposit_cents).toBe(100000);
+      });
+    });
+
+    it("uses a variation's own length and down payment %", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        // Test Wedding: 120 min, fixed ₱2,000 deposit. This option: 3 h at 20%.
+        const { rows } = await c.query<{ id: string }>(
+          `insert into public.service_variations
+             (service_id, name, price_cents, duration_minutes, deposit_percent, regular_price_cents, group_name)
+           values ($1, 'Lite', 3000000, 180, 20, 3500000, 'Photo only') returning id`,
+          [s.wedding],
+        );
+        await actAs(c, "service_role");
+        const start = manila(12, 9);
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "cy@example.com",
+            s.wedding,
+            start.toISOString(),
+            rows[0]!.id,
+          ])
+        ).rows[0]!;
+        expect(booked.deposit_cents).toBe(600000); // 20% of ₱30,000 beats the fixed ₱2,000
+        const { rows: b } = await c.query<{ end_at: Date; has_end_time: boolean }>(
+          "select end_at, has_end_time from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(b[0]!.has_end_time).toBe(true);
+        expect(b[0]!.end_at.getTime() - start.getTime()).toBe(180 * 60_000);
+      });
+    });
+
+    it("lets staff book and edit with a variation (kept unless they change it)", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const v = await variations(c, s.portrait);
+        await c.query("update public.service_variations set duration_minutes = 150 where id = $1", [
+          v.retired,
+        ]);
+        await actAs(c, "service_role");
+        const start = manila(14, 9);
+        // Hidden options are fine for staff.
+        const created = (
+          await c.query(
+            ADMIN_CREATE.replace(
+              "p_admin_id => null)",
+              "p_admin_id => null, p_variation_id => $9)",
+            ),
+            [
+              "Walk In",
+              "walkin@example.com",
+              s.portrait,
+              start.toISOString(),
+              50000,
+              false,
+              null,
+              null,
+              v.retired,
+            ],
+          )
+        ).rows[0]!;
+        const row = async () =>
+          (
+            await c.query<{ variation_name: string | null; end_at: Date }>(
+              "select variation_name, end_at from public.bookings where id = $1",
+              [created.booking_id],
+            )
+          ).rows[0]!;
+        expect((await row()).variation_name).toBe("Retired");
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(150 * 60_000);
+
+        // An edit that doesn't touch the option keeps it (and its length).
+        await updateBooking(c, created.booking_id, s.portrait, start);
+        expect((await row()).variation_name).toBe("Retired");
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(150 * 60_000);
+
+        // Setting it to none goes back to the package's 60 minutes.
+        await c.query(
+          UPDATE.replace("p_messenger => null)", "p_messenger => null, p_set_variation => true)"),
+          [created.booking_id, s.portrait, start.toISOString(), 350000, "[]", false],
+        );
+        expect((await row()).variation_name).toBeNull();
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(60 * 60_000);
+
+        // Another package's option is refused.
+        const other = await variations(c, s.wedding);
+        expect(
+          await expectFailure(
+            c,
+            UPDATE.replace(
+              "p_messenger => null)",
+              "p_messenger => null, p_set_variation => true, p_variation_id => $7)",
+            ),
+            [created.booking_id, s.portrait, start.toISOString(), 350000, "[]", false, other.basic],
+          ),
+        ).toContain("variation_unavailable");
+      });
+    });
+
+    it("saves a grouped option's name with its group", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const { rows } = await c.query<{ id: string }>(
+          `insert into public.service_variations (service_id, name, price_cents, group_name)
+           values ($1, 'On-the-day Edit', 1000000, 'Video only') returning id`,
+          [s.portrait],
+        );
+        await actAs(c, "service_role");
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "dee@example.com",
+            s.portrait,
+            manila(15, 10).toISOString(),
+            rows[0]!.id,
+          ])
+        ).rows[0]!;
+        const { rows: b } = await c.query<{ variation_name: string }>(
+          "select variation_name from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(b[0]!.variation_name).toBe("Video only · On-the-day Edit");
+      });
+    });
+
+    it("shows visitors only live variations of live packages; only admins write", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        await variations(c, s.portrait);
+        await variations(c, s.hidden);
+        await actAs(c, "anon");
+        const { rows } = await c.query<{ name: string; service_id: string }>(
+          "select name, service_id from public.service_variations where service_id = any($1)",
+          [[s.portrait, s.hidden]],
+        );
+        expect(rows.map((r) => r.name).sort()).toEqual(["Basic", "Full"]);
+        expect(rows.every((r) => r.service_id === s.portrait)).toBe(true);
+        expect(
+          await expectFailure(
+            c,
+            "insert into public.service_variations (service_id, name, price_cents) values ($1, 'Sneaky', 1)",
+            [s.portrait],
+          ),
+        ).toMatch(/row-level security|permission denied/);
+      });
+    });
+  });
+
   describe("booking categories (studio, outside events, excluded)", () => {
     // Far ahead, so the shared dev database's own bookings don't land on the same day.
     const DAY = 150;

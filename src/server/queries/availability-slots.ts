@@ -16,6 +16,7 @@ import type { Database } from "@/types/database.types";
  * wizard (active packages only, by RLS) or the admin's client (any package,
  * `staff` skips the notice period and booking window). `excludeBookingId`
  * (staff only, when moving a booking) leaves that booking's own time free.
+ * `variationId` uses that variation's own length (else the package's).
  * `addOnIds` lengthens a package with a set length by its time-adding add-ons
  * (e.g. a photobooth extension); other packages just need their start slot.
  * What blocks a time depends on the package's booking category (mirrors
@@ -31,7 +32,13 @@ export async function loadMonthAvailability(
     staff = false,
     excludeBookingId,
     addOnIds = [],
-  }: { staff?: boolean; excludeBookingId?: string; addOnIds?: string[] } = {},
+    variationId,
+  }: {
+    staff?: boolean;
+    excludeBookingId?: string;
+    addOnIds?: string[];
+    variationId?: string;
+  } = {},
 ): Promise<DaySlots[] | null> {
   const [year, monthIndex] = month.split("-").map(Number) as [number, number];
   const first = new TZDate(year, monthIndex - 1, 1, BUSINESS_TZ);
@@ -40,33 +47,46 @@ export async function loadMonthAvailability(
   const from = addDays(first, -1).toISOString();
   const to = addDays(first, getDaysInMonth(first) + 1).toISOString();
 
-  const [service, settings, hours, blackouts, busy, addOns, outsideDays] = await Promise.all([
-    supabase
-      .from("services")
-      .select("duration_minutes, booking_category")
-      .eq("id", serviceId)
-      .maybeSingle(),
-    supabase
-      .from("business_settings")
-      .select(
-        "buffer_minutes, slot_interval_minutes, min_notice_hours, max_advance_days, max_concurrent_bookings",
-      )
-      .single(),
-    supabase.from("availability_rules").select("day_of_week, start_time, end_time"),
-    supabase.from("blackout_dates").select("date").gte("date", `${month}-01`).lte("date", lastDate),
-    excludeBookingId
-      ? busyExcluding(supabase, from, to, excludeBookingId)
-      : supabase.rpc("get_busy_ranges", { p_from: from, p_to: to }),
-    addOnIds.length
-      ? supabase.from("add_ons").select("extra_minutes, service_ids").in("id", addOnIds)
-      : { data: [], error: null },
-    supabase.rpc("get_outside_days", {
-      p_from: `${month}-01`,
-      p_to: lastDate,
-      ...(excludeBookingId ? { p_exclude: excludeBookingId } : {}),
-    }),
-  ]);
-  for (const r of [service, settings, hours, blackouts, busy, addOns, outsideDays])
+  const [service, settings, hours, blackouts, busy, addOns, outsideDays, variation] =
+    await Promise.all([
+      supabase
+        .from("services")
+        .select("duration_minutes, booking_category")
+        .eq("id", serviceId)
+        .maybeSingle(),
+      supabase
+        .from("business_settings")
+        .select(
+          "buffer_minutes, slot_interval_minutes, min_notice_hours, max_advance_days, max_concurrent_bookings",
+        )
+        .single(),
+      supabase.from("availability_rules").select("day_of_week, start_time, end_time"),
+      supabase
+        .from("blackout_dates")
+        .select("date")
+        .gte("date", `${month}-01`)
+        .lte("date", lastDate),
+      excludeBookingId
+        ? busyExcluding(supabase, from, to, excludeBookingId)
+        : supabase.rpc("get_busy_ranges", { p_from: from, p_to: to }),
+      addOnIds.length
+        ? supabase.from("add_ons").select("extra_minutes, service_ids").in("id", addOnIds)
+        : { data: [], error: null },
+      supabase.rpc("get_outside_days", {
+        p_from: `${month}-01`,
+        p_to: lastDate,
+        ...(excludeBookingId ? { p_exclude: excludeBookingId } : {}),
+      }),
+      variationId
+        ? supabase
+            .from("service_variations")
+            .select("duration_minutes")
+            .eq("id", variationId)
+            .eq("service_id", serviceId)
+            .maybeSingle()
+        : { data: null, error: null },
+    ]);
+  for (const r of [service, settings, hours, blackouts, busy, addOns, outsideDays, variation])
     if (r.error) throw r.error;
   if (!service.data) return null;
   const s = settings.data!;
@@ -84,7 +104,7 @@ export async function loadMonthAvailability(
     month,
     rules: {
       durationMinutes: bookingLengthMinutes(
-        service.data.duration_minutes,
+        variation.data?.duration_minutes ?? service.data.duration_minutes,
         extraMinutes,
         s.slot_interval_minutes,
       ),

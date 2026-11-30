@@ -53,10 +53,21 @@ export function AdminBookingEditForm({
     defaultValues: initial,
   });
   useUnsavedChangesWarning(form.formState.isDirty);
-  const [serviceId, price, addOns, chargeVat, date, time, addRescheduleFee] = useWatch({
-    control: form.control,
-    name: ["serviceId", "price", "addOns", "chargeVat", "date", "time", "addRescheduleFee"],
-  });
+  const [serviceId, price, addOns, chargeVat, date, time, addRescheduleFee, variationId] = useWatch(
+    {
+      control: form.control,
+      name: [
+        "serviceId",
+        "price",
+        "addOns",
+        "chargeVat",
+        "date",
+        "time",
+        "addRescheduleFee",
+        "variationId",
+      ],
+    },
+  );
   // Moving the booking to a new date or time adds the package's rescheduling fee
   // (the server adds it as a "Rescheduling fee" line; staff can untick to waive it).
   const moved = date !== initial.date || time !== initial.time;
@@ -75,7 +86,23 @@ export function AdminBookingEditForm({
     }
     const pkg = packages.find((p) => p.id === serviceId);
     if (pkg) form.setValue("price", centsToPesoInput(pkg.priceCents), { shouldDirty: true });
+    // Variations belong to one package: a new package starts with none chosen.
+    form.setValue("variationId", "", { shouldDirty: true });
   }, [serviceId, packages, form]);
+
+  // Picking an option starts from its price (staff can still change it).
+  const variationChoices = packages.find((p) => p.id === serviceId)?.variations ?? [];
+  const firstVariationRun = useRef(true);
+  useEffect(() => {
+    if (firstVariationRun.current) {
+      firstVariationRun.current = false;
+      return;
+    }
+    const chosen = variationChoices.find((v) => v.id === variationId);
+    if (chosen) form.setValue("price", centsToPesoInput(chosen.priceCents), { shouldDirty: true });
+    // Only when the option changes, not when the list is rebuilt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variationId, form]);
 
   async function save(allowOutsideHours: boolean) {
     form.setValue("allowOutsideHours", allowOutsideHours);
@@ -105,6 +132,21 @@ export function AdminBookingEditForm({
             }))}
             description="Changing the package resets its price."
           />
+          {variationChoices.length > 0 && (
+            <SelectField
+              control={form.control}
+              name="variationId"
+              label="Option"
+              options={[
+                { value: "", label: "No option (package price)" },
+                ...variationChoices.map((v) => ({
+                  value: v.id,
+                  label: v.active ? v.name : `${v.name} (hidden)`,
+                })),
+              ]}
+              description="Picking an option sets its price."
+            />
+          )}
           <TextField
             control={form.control}
             name="price"
@@ -135,6 +177,7 @@ export function AdminBookingEditForm({
         <ScheduleField
           form={form}
           addOnIds={timeAddOnIds(addOns, addOnCatalog)}
+          variationId={variationId}
           initialDate={initial.date}
           excludeBookingId={initial.bookingId}
         />

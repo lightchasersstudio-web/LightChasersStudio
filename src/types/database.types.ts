@@ -392,6 +392,8 @@ export type Database = {
           start_at: string
           status: Database["public"]["Enums"]["booking_status"]
           updated_at: string
+          variation_id: string | null
+          variation_name: string | null
           vat_cents: number
         }
         Insert: {
@@ -440,6 +442,8 @@ export type Database = {
           start_at: string
           status?: Database["public"]["Enums"]["booking_status"]
           updated_at?: string
+          variation_id?: string | null
+          variation_name?: string | null
           vat_cents?: number
         }
         Update: {
@@ -488,6 +492,8 @@ export type Database = {
           start_at?: string
           status?: Database["public"]["Enums"]["booking_status"]
           updated_at?: string
+          variation_id?: string | null
+          variation_name?: string | null
           vat_cents?: number
         }
         Relationships: [
@@ -1193,6 +1199,65 @@ export type Database = {
         }
         Relationships: []
       }
+      service_variations: {
+        Row: {
+          created_at: string
+          deposit_percent: number | null
+          description: string | null
+          duration_minutes: number | null
+          group_name: string | null
+          id: string
+          inclusions: Json
+          is_active: boolean
+          name: string
+          price_cents: number
+          regular_price_cents: number | null
+          service_id: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          deposit_percent?: number | null
+          description?: string | null
+          duration_minutes?: number | null
+          group_name?: string | null
+          id?: string
+          inclusions?: Json
+          is_active?: boolean
+          name: string
+          price_cents: number
+          regular_price_cents?: number | null
+          service_id: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          deposit_percent?: number | null
+          description?: string | null
+          duration_minutes?: number | null
+          group_name?: string | null
+          id?: string
+          inclusions?: Json
+          is_active?: boolean
+          name?: string
+          price_cents?: number
+          regular_price_cents?: number | null
+          service_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_variations_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       services: {
         Row: {
           category: Database["public"]["Enums"]["service_category"]
@@ -1325,6 +1390,7 @@ export type Database = {
           p_service_id: string
           p_special_requests: string
           p_start_at: string
+          p_variation_id?: string
         }
         Returns: {
           booking_id: string
@@ -1345,8 +1411,10 @@ export type Database = {
           p_participants: number
           p_preferred_contact: Database["public"]["Enums"]["contact_method"]
           p_service_id: string
+          p_set_variation?: boolean
           p_special_requests: string
           p_start_at: string
+          p_variation_id?: string
         }
         Returns: {
           booking_id: string
@@ -1421,6 +1489,7 @@ export type Database = {
           p_service_id: string
           p_special_requests?: string
           p_start_at: string
+          p_variation_id?: string
         }
         Returns: {
           booking_id: string

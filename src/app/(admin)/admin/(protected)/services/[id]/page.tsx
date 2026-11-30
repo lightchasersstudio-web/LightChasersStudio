@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { ServiceForm } from "@/components/admin/service-form";
 import { FormSkeleton } from "@/components/admin/skeletons";
 import { WorkshopSlidesManager } from "@/components/admin/workshop-slides-manager";
+import { VariationsManager } from "@/components/admin/variations-manager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseWorkshopSlides } from "@/lib/validations/workshop-slides";
 import { requireAdmin } from "@/server/auth";
@@ -42,6 +43,15 @@ async function EditService({ params }: Pick<PageProps<"/admin/services/[id]">, "
       <PageHeader eyebrow="editing" title={service.name} />
       {/* key: reset the form when navigating between services */}
       <ServiceForm key={service.id} service={service} />
+      {service.category !== "workshop" && (
+        <VariationsManager
+          key={`variations-${service.id}`}
+          serviceId={service.id}
+          serviceName={service.name}
+          packageMinutes={service.duration_minutes}
+          variations={service.variations}
+        />
+      )}
       {service.category === "workshop" && (
         <>
           <WorkshopSlidesManager

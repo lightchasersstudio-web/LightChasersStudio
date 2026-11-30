@@ -16,6 +16,7 @@ const FIELDS = [
   "preferredContact",
   "messenger",
   "serviceId",
+  "variationId",
   "addOnIds",
   "location",
   "participants",

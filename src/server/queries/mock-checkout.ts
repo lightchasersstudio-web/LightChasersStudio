@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { paymentsMockEnabled } from "@/lib/payments/mock";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { packageLabel } from "@/lib/booking/variations";
 
 export const mockPaySchema = z.object({
   reference: z.string().regex(/^BK-\d{4}-[0-9A-F]{6}$/),
@@ -25,7 +26,7 @@ export async function getMockCheckout(input: unknown) {
   const { data } = await createAdminClient()
     .from("payments")
     .select(
-      "amount_cents, status, purpose, booking:bookings!inner(reference_code, contact_name, service:services(name))",
+      "amount_cents, status, purpose, booking:bookings!inner(reference_code, contact_name, variation_name, service:services(name))",
     )
     .eq("provider_checkout_id", parsed.data.checkoutId)
     .eq("booking.reference_code", parsed.data.reference)
@@ -36,6 +37,9 @@ export async function getMockCheckout(input: unknown) {
     purpose: data.purpose === "balance" ? ("balance" as const) : ("deposit" as const),
     paid: data.status === "paid",
     contactName: data.booking.contact_name,
-    serviceName: data.booking.service?.name ?? "Photo session",
+    serviceName: packageLabel(
+      data.booking.service?.name ?? "Photo session",
+      data.booking.variation_name,
+    ),
   };
 }
