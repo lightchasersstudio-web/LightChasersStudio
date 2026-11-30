@@ -9,8 +9,7 @@ export const BOOKING_ERRORS: Record<string, string> = {
   outside_business_hours: "That time is outside our opening hours.",
   service_unavailable: "That package isn't available to book right now.",
   variation_required: "Pick one of this package's options.",
-  variation_unavailable:
-    "The option you picked is no longer offered. Please pick another one.",
+  variation_unavailable: "The option you picked is no longer offered. Please pick another one.",
   add_on_unavailable:
     "One of the add-ons you picked is no longer offered. Please check them again.",
   invalid_start_time: "Please pick one of the listed times.",
