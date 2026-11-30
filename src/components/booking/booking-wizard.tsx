@@ -47,7 +47,12 @@ import {
   STUDIO_POLICY_TITLE,
 } from "@/lib/booking/policy";
 import { signatureMatches } from "@/lib/booking/signature";
-import { packageLabel, startingPriceCents } from "@/lib/booking/variations";
+import {
+  depositRule,
+  packageDurationMinutes,
+  packageLabel,
+  startingPriceCents,
+} from "@/lib/booking/variations";
 import { addOnOffered, sessionEndAt } from "@/lib/booking/package-length";
 import { bookingTotals, type DepositPercents, depositPercentFor } from "@/lib/booking/pricing";
 import {
@@ -339,11 +344,11 @@ export function BookingWizard({
   // Each add-on lists the packages it goes with (e.g. extensions only for the Photobooth).
   const offeredAddOns = service ? addOns.filter((a) => addOnOffered(a, service.id)) : [];
   const chosenAddOns = offeredAddOns.filter((a) => addOnIds.includes(a.id));
+  // A variation's own length wins over the package's (null = start time only).
+  const lengthMinutes = service ? packageDurationMinutes(service, variation) : null;
   // Only packages with a set length have an end time; add-ons can lengthen them.
   const extraMinutes =
-    service?.duration_minutes != null
-      ? chosenAddOns.reduce((sum, a) => sum + a.extra_minutes, 0)
-      : 0;
+    lengthMinutes != null ? chosenAddOns.reduce((sum, a) => sum + a.extra_minutes, 0) : 0;
   const timeAddOnIds = chosenAddOns.filter((a) => a.extra_minutes > 0).map((a) => a.id);
   const timeKey = timeAddOnIds.join(",");
   // Mirrors create_booking, which recomputes both on the server.
@@ -352,22 +357,33 @@ export function BookingWizard({
         packageCents: workshop ? attendeesCents(people_, workshop.prices) : packageCents,
         addOnsCents: chosenAddOns.reduce((sum, a) => sum + a.price_cents, 0),
         vatPercent,
-        fixedDepositCents: service.deposit_cents,
-        depositPercent: depositPercentFor(service.deposit_group, depositPercents),
+        // A variation's own down payment % wins over the package's.
+        ...depositRule(
+          service,
+          variation,
+          depositPercentFor(service.deposit_group, depositPercents),
+        ),
         payInFull,
       })
     : { subtotal: 0, vat: 0, total: 0, deposit: 0 };
   const endAt = workshop
     ? workshop.endAt
     : service && startAt
-      ? sessionEndAt(startAt, service.duration_minutes, extraMinutes)
+      ? sessionEndAt(startAt, lengthMinutes, extraMinutes)
       : null;
 
   const now = TZDate.tz(BUSINESS_TZ);
   const minMonth = format(now, "yyyy-MM");
   const maxMonth = format(addDays(now, maxAdvanceDays), "yyyy-MM");
-  // The picker is keyed by package + time add-ons, so it never mixes slots from another length.
-  const loadMonth = (month: string) => getMonthSlots({ serviceId, month, addOnIds: timeAddOnIds });
+  // The picker is keyed by package + variation + time add-ons, so it never mixes slots
+  // from another length.
+  const loadMonth = (month: string) =>
+    getMonthSlots({
+      serviceId,
+      month,
+      addOnIds: timeAddOnIds,
+      variationId: variation?.id,
+    });
   const onToken = useCallback((token: string) => form.setValue("turnstileToken", token), [form]);
 
   // Each step forward gets its own browser-history entry, so the browser's Back
@@ -752,7 +768,7 @@ export function BookingWizard({
                                     {s.variations.length > 0 && "from "}
                                     {formatPeso(startingPriceCents(s))}
                                   </span>
-                                  {s.duration_minutes !== null && (
+                                  {s.duration_minutes !== null && s.variations.length === 0 && (
                                     <span className="flex items-center gap-1">
                                       <ClockIcon className="size-3.5" aria-hidden />
                                       {formatDuration(s.duration_minutes)}
@@ -779,7 +795,14 @@ export function BookingWizard({
                     control={form.control}
                     name="variationId"
                     packageName={service.name}
+                    packageMinutes={service.duration_minutes}
                     variations={service.variations}
+                    // Another option can mean another length: pick the time again.
+                    onPicked={(next) => {
+                      const before = packageDurationMinutes(service, variation);
+                      const after = packageDurationMinutes(service, next);
+                      if (before !== after) form.setValue("startAt", "");
+                    }}
                   />
                 )}
 
@@ -856,12 +879,12 @@ export function BookingWizard({
                     render={({ field, fieldState }) => (
                       <Field data-invalid={fieldState.invalid}>
                         <p className="text-muted-foreground">
-                          {service.name}
-                          {service.duration_minutes !== null &&
-                            ` · ${formatDuration(service.duration_minutes + extraMinutes)}`}
+                          {packageName}
+                          {lengthMinutes !== null &&
+                            ` · ${formatDuration(lengthMinutes + extraMinutes)}`}
                         </p>
                         <SlotPicker
-                          key={`${service.id}:${timeKey}`}
+                          key={`${service.id}:${variation?.id ?? ""}:${timeKey}`}
                           load={loadMonth}
                           minMonth={minMonth}
                           maxMonth={maxMonth}
@@ -1097,6 +1120,7 @@ export function BookingWizard({
           className={cn(last && "max-lg:hidden")}
           service={service ?? null}
           variationName={variation?.name ?? null}
+          lengthMinutes={lengthMinutes}
           addOns={chosenAddOns}
           startAt={startAt || null}
           endAt={endAt}

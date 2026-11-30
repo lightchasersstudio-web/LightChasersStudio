@@ -23,6 +23,7 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { formatDuration } from "@/lib/utils/format";
 import { centsToPesoInput, formatPeso } from "@/lib/utils/money";
 import { variationSchema, type VariationFormInput } from "@/lib/validations/variations";
 import {
@@ -45,10 +46,13 @@ const lines = (v: AdminVariation) =>
 export function VariationsManager({
   serviceId,
   serviceName,
+  packageMinutes,
   variations: initial,
 }: {
   serviceId: string;
   serviceName: string;
+  /** The package's own length (null = start time only), the default for variations. */
+  packageMinutes: number | null;
   variations: AdminVariation[];
 }) {
   const [variations, setVariations] = useState(initial);
@@ -98,8 +102,9 @@ export function VariationsManager({
           </h2>
           <p className="mt-1 max-w-prose text-muted-foreground">
             Smaller or cheaper versions of {serviceName}, each with its own price and what&apos;s
-            included. Clients pick one on the package page, which shows &ldquo;Starts at&rdquo;
-            the cheapest. Length, deposit, add-ons and contract stay the package&apos;s.
+            included. Clients pick one on the package page, which shows &ldquo;Starts at&rdquo; the
+            cheapest. Each can have its own length and down payment; add-ons and contract stay the
+            package&apos;s.
           </p>
           <p className="mt-2 text-sm font-medium">
             {live.length > 0
@@ -132,11 +137,32 @@ export function VariationsManager({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    {variation.group_name && (
+                      <Badge variant="outline">{variation.group_name}</Badge>
+                    )}
                     <h3 className="font-heading text-lg font-semibold">{variation.name}</h3>
                     {!variation.is_active && <Badge variant="secondary">Hidden</Badge>}
                   </div>
                   <p className="text-sm">
+                    {variation.regular_price_cents != null &&
+                      variation.regular_price_cents > variation.price_cents && (
+                        <s className="mr-1.5 text-muted-foreground">
+                          {formatPeso(variation.regular_price_cents)}
+                        </s>
+                      )}
                     <span className="font-semibold">{formatPeso(variation.price_cents)}</span>
+                    {variation.duration_minutes != null && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {formatDuration(variation.duration_minutes)}
+                      </span>
+                    )}
+                    {variation.deposit_percent != null && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {variation.deposit_percent}% down payment
+                      </span>
+                    )}
                     {variation.description && (
                       <span className="text-muted-foreground"> · {variation.description}</span>
                     )}
@@ -203,6 +229,7 @@ export function VariationsManager({
             <VariationForm
               key={editing === "new" ? "new" : editing.id}
               serviceId={serviceId}
+              packageMinutes={packageMinutes}
               variation={editing === "new" ? undefined : editing}
               onDone={() => setEditing(null)}
             />
@@ -215,13 +242,16 @@ export function VariationsManager({
 
 function VariationForm({
   serviceId,
+  packageMinutes,
   variation,
   onDone,
 }: {
   serviceId: string;
+  packageMinutes: number | null;
   variation?: AdminVariation;
   onDone: () => void;
 }) {
+  const packageHours = packageMinutes != null ? String(packageMinutes / 60) : null;
   const form = useForm<VariationFormInput, unknown, z.output<typeof variationSchema>>({
     resolver: zodResolver(variationSchema),
     defaultValues: variation
@@ -230,10 +260,30 @@ function VariationForm({
           name: variation.name,
           description: variation.description ?? "",
           price: centsToPesoInput(variation.price_cents),
+          regularPrice:
+            variation.regular_price_cents != null
+              ? centsToPesoInput(variation.regular_price_cents)
+              : "",
+          lengthHours:
+            variation.duration_minutes != null ? String(variation.duration_minutes / 60) : "",
+          depositPercent:
+            variation.deposit_percent != null ? String(variation.deposit_percent) : "",
+          groupName: variation.group_name ?? "",
           inclusions: lines(variation).join("\n"),
           isActive: variation.is_active,
         }
-      : { serviceId, name: "", description: "", price: "", inclusions: "", isActive: true },
+      : {
+          serviceId,
+          name: "",
+          description: "",
+          price: "",
+          regularPrice: "",
+          lengthHours: "",
+          depositPercent: "",
+          groupName: "",
+          inclusions: "",
+          isActive: true,
+        },
   });
 
   async function onSubmit() {
@@ -262,12 +312,49 @@ function VariationForm({
         />
         <TextField
           control={form.control}
-          name="price"
-          label="Price (before VAT)"
-          prefix="₱"
-          inputMode="decimal"
-          className="max-w-48"
+          name="groupName"
+          label="Group (optional)"
+          maxLength={60}
+          placeholder="e.g. Photo only, Video only, Photo & Video"
+          description="Clients first pick a group, then an option in it. Leave empty if this package has no groups."
         />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            control={form.control}
+            name="price"
+            label="Price (before VAT)"
+            prefix="₱"
+            inputMode="decimal"
+          />
+          <TextField
+            control={form.control}
+            name="regularPrice"
+            label="Regular price (optional)"
+            prefix="₱"
+            inputMode="decimal"
+            description="For a sale: shown crossed out next to the price."
+          />
+          <TextField
+            control={form.control}
+            name="lengthHours"
+            label="Length in hours (optional)"
+            inputMode="decimal"
+            placeholder={packageHours ?? "e.g. 2"}
+            description={
+              packageHours
+                ? `Empty = the package's ${packageHours} h. Sets how long the calendar is blocked.`
+                : "Empty = start time only, like the package. Sets how long the calendar is blocked."
+            }
+          />
+          <TextField
+            control={form.control}
+            name="depositPercent"
+            label="Down payment % (optional)"
+            inputMode="numeric"
+            placeholder="e.g. 20"
+            description="Empty = the package's usual down payment."
+          />
+        </div>
         <TextAreaField
           control={form.control}
           name="description"

@@ -12,7 +12,7 @@ import { rescheduleFeeNotice } from "@/lib/booking/reschedule-fee";
 import { cleanSignature, signatureMatches } from "@/lib/booking/signature";
 import type { BookingSummary } from "@/lib/booking/booking-summary";
 import { bookingTotals, depositPercentFor, depositPercents } from "@/lib/booking/pricing";
-import { packageLabel } from "@/lib/booking/variations";
+import { depositRule, packageLabel } from "@/lib/booking/variations";
 import { attendeesCents, workshopPrices } from "@/lib/booking/workshop";
 import { getPublicEnv } from "@/lib/env";
 import { createCheckoutSession, paymongoConfigured } from "@/lib/payments/paymongo";
@@ -87,7 +87,7 @@ export async function submitBooking(
           supabase.from("add_ons").select("price_cents").in("id", v.addOnIds),
           supabase
             .from("service_variations")
-            .select("price_cents")
+            .select("price_cents, deposit_percent")
             .eq("id", v.variationId || "00000000-0000-0000-0000-000000000000")
             .eq("service_id", v.serviceId)
             .maybeSingle(),
@@ -100,10 +100,11 @@ export async function submitBooking(
             : (variation?.price_cents ?? service?.price_cents ?? 0),
         addOnsCents: (addOns ?? []).reduce((sum, a) => sum + a.price_cents, 0),
         vatPercent: settings?.vat_percent ?? 0,
-        fixedDepositCents: service?.deposit_cents ?? null,
-        depositPercent: settings
-          ? depositPercentFor(service?.deposit_group, depositPercents(settings))
-          : 0,
+        ...depositRule(
+          { deposit_cents: service?.deposit_cents ?? null },
+          variation,
+          settings ? depositPercentFor(service?.deposit_group, depositPercents(settings)) : 0,
+        ),
         payInFull: v.payInFull,
       });
       if (deposit > 0) return fail(NO_ONLINE_PAYMENT);

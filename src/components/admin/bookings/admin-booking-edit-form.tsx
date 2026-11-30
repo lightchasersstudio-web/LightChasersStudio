@@ -177,6 +177,7 @@ export function AdminBookingEditForm({
         <ScheduleField
           form={form}
           addOnIds={timeAddOnIds(addOns, addOnCatalog)}
+          variationId={variationId}
           initialDate={initial.date}
           excludeBookingId={initial.bookingId}
         />

@@ -692,6 +692,103 @@ describe.skipIf(!url)("database (RLS + booking rules)", () => {
       });
     });
 
+    it("uses a variation's own length and down payment %", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        // Test Wedding: 120 min, fixed ₱2,000 deposit. This option: 3 h at 20%.
+        const { rows } = await c.query<{ id: string }>(
+          `insert into public.service_variations
+             (service_id, name, price_cents, duration_minutes, deposit_percent, regular_price_cents, group_name)
+           values ($1, 'Lite', 3000000, 180, 20, 3500000, 'Photo only') returning id`,
+          [s.wedding],
+        );
+        await actAs(c, "service_role");
+        const start = manila(12, 9);
+        const booked = (
+          await c.query(WITH_VARIATION, [
+            "cy@example.com",
+            s.wedding,
+            start.toISOString(),
+            rows[0]!.id,
+          ])
+        ).rows[0]!;
+        expect(booked.deposit_cents).toBe(600000); // 20% of ₱30,000 beats the fixed ₱2,000
+        const { rows: b } = await c.query<{ end_at: Date; has_end_time: boolean }>(
+          "select end_at, has_end_time from public.bookings where id = $1",
+          [booked.booking_id],
+        );
+        expect(b[0]!.has_end_time).toBe(true);
+        expect(b[0]!.end_at.getTime() - start.getTime()).toBe(180 * 60_000);
+      });
+    });
+
+    it("lets staff book and edit with a variation (kept unless they change it)", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const v = await variations(c, s.portrait);
+        await c.query("update public.service_variations set duration_minutes = 150 where id = $1", [
+          v.retired,
+        ]);
+        await actAs(c, "service_role");
+        const start = manila(14, 9);
+        // Hidden options are fine for staff.
+        const created = (
+          await c.query(
+            ADMIN_CREATE.replace(
+              "p_admin_id => null)",
+              "p_admin_id => null, p_variation_id => $9)",
+            ),
+            [
+              "Walk In",
+              "walkin@example.com",
+              s.portrait,
+              start.toISOString(),
+              50000,
+              false,
+              null,
+              null,
+              v.retired,
+            ],
+          )
+        ).rows[0]!;
+        const row = async () =>
+          (
+            await c.query<{ variation_name: string | null; end_at: Date }>(
+              "select variation_name, end_at from public.bookings where id = $1",
+              [created.booking_id],
+            )
+          ).rows[0]!;
+        expect((await row()).variation_name).toBe("Retired");
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(150 * 60_000);
+
+        // An edit that doesn't touch the option keeps it (and its length).
+        await updateBooking(c, created.booking_id, s.portrait, start);
+        expect((await row()).variation_name).toBe("Retired");
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(150 * 60_000);
+
+        // Setting it to none goes back to the package's 60 minutes.
+        await c.query(
+          UPDATE.replace("p_messenger => null)", "p_messenger => null, p_set_variation => true)"),
+          [created.booking_id, s.portrait, start.toISOString(), 350000, "[]", false],
+        );
+        expect((await row()).variation_name).toBeNull();
+        expect((await row()).end_at.getTime() - start.getTime()).toBe(60 * 60_000);
+
+        // Another package's option is refused.
+        const other = await variations(c, s.wedding);
+        expect(
+          await expectFailure(
+            c,
+            UPDATE.replace(
+              "p_messenger => null)",
+              "p_messenger => null, p_set_variation => true, p_variation_id => $7)",
+            ),
+            [created.booking_id, s.portrait, start.toISOString(), 350000, "[]", false, other.basic],
+          ),
+        ).toContain("variation_unavailable");
+      });
+    });
+
     it("shows visitors only live variations of live packages; only admins write", async () => {
       await inRollback(async (c) => {
         const s = await setupFixtures(c);

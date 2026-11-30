@@ -66,3 +66,17 @@ They replace the "Compare … packages" section on the package page.
 - Unit: variation pricing/starting price, schemas, `bookHref`.
 - DB (`test:db`): variation required/foreign/off, price used, name copied.
 - E2E: book a package through a variation; admin adds/edits/removes a variation.
+
+## Part 2 (owner's rate sheets, `Packages/`, same day)
+
+The rate sheets showed tiers that differ in more than price, so each variation may
+also have (empty = the package's):
+
+- **Length** (newborn 2 h / 3 h, studio sessions 1/2/3 h): sets the end time and
+  which start times are free.
+- **Down payment %** (wedding Lite/Standard 20%, Deluxe/Premium 50%).
+- **Regular price**, shown crossed out when higher (photobooth sale prices).
+- **Group** (Sports: Photo only / Video only / Photo & Video): clients choose the
+  group, then the tier; the package page shows a heading per group.
+
+Migration `20261130000200`; staff RPCs take the variation directly.

@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { packageBookHref } from "@/components/public/site-nav";
 import { Button } from "@/components/ui/button";
-import { startingPriceCents } from "@/lib/booking/variations";
+import { sharedDurationMinutes, startingPriceCents } from "@/lib/booking/variations";
 import { categoryLabel } from "@/lib/catalog";
 import { publicImageUrl } from "@/lib/storage";
 import { formatDuration } from "@/lib/utils/format";
@@ -52,10 +52,10 @@ export function ServiceCard({ service }: { service: PublicService }) {
             <p className="font-heading text-2xl font-semibold">
               {formatPeso(startingPriceCents(service))}
             </p>
-            {service.duration_minutes !== null && (
+            {sharedDurationMinutes(service) !== null && (
               <p className="flex items-center gap-1 text-sm text-muted-foreground">
                 <ClockIcon className="size-3.5" aria-hidden />
-                {formatDuration(service.duration_minutes)}
+                {formatDuration(sharedDurationMinutes(service)!)}
               </p>
             )}
           </div>

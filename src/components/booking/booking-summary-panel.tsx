@@ -15,6 +15,8 @@ type Props = {
   service: WizardService | null;
   /** The chosen variation's name, shown after the package's. */
   variationName?: string | null;
+  /** The booking's length before add-ons (a variation's own, else the package's). */
+  lengthMinutes?: number | null;
   addOns: PublicAddOn[];
   startAt: string | null;
   endAt: string | null;
@@ -86,6 +88,7 @@ export function BookingSummaryPanel(props: Props) {
 function Rows({
   service,
   variationName,
+  lengthMinutes,
   addOns,
   startAt,
   endAt,
@@ -120,8 +123,8 @@ function Rows({
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{packageLabel(service.name, variationName)}</span>
             <span className="text-muted-foreground">
-              {service.duration_minutes !== null &&
-                `${formatDuration(service.duration_minutes)} · `}
+              {(lengthMinutes ?? service.duration_minutes) != null &&
+                `${formatDuration((lengthMinutes ?? service.duration_minutes)!)} · `}
               {priceText ?? formatPeso(service.price_cents)}
             </span>
           </span>

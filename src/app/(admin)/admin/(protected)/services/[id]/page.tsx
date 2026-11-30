@@ -48,6 +48,7 @@ async function EditService({ params }: Pick<PageProps<"/admin/services/[id]">, "
           key={`variations-${service.id}`}
           serviceId={service.id}
           serviceName={service.name}
+          packageMinutes={service.duration_minutes}
           variations={service.variations}
         />
       )}

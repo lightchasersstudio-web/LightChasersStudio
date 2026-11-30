@@ -1202,36 +1202,48 @@ export type Database = {
       service_variations: {
         Row: {
           created_at: string
+          deposit_percent: number | null
           description: string | null
+          duration_minutes: number | null
+          group_name: string | null
           id: string
           inclusions: Json
           is_active: boolean
           name: string
           price_cents: number
+          regular_price_cents: number | null
           service_id: string
           sort_order: number
           updated_at: string
         }
         Insert: {
           created_at?: string
+          deposit_percent?: number | null
           description?: string | null
+          duration_minutes?: number | null
+          group_name?: string | null
           id?: string
           inclusions?: Json
           is_active?: boolean
           name: string
           price_cents: number
+          regular_price_cents?: number | null
           service_id: string
           sort_order?: number
           updated_at?: string
         }
         Update: {
           created_at?: string
+          deposit_percent?: number | null
           description?: string | null
+          duration_minutes?: number | null
+          group_name?: string | null
           id?: string
           inclusions?: Json
           is_active?: boolean
           name?: string
           price_cents?: number
+          regular_price_cents?: number | null
           service_id?: string
           sort_order?: number
           updated_at?: string
@@ -1378,6 +1390,7 @@ export type Database = {
           p_service_id: string
           p_special_requests: string
           p_start_at: string
+          p_variation_id?: string
         }
         Returns: {
           booking_id: string
@@ -1398,8 +1411,10 @@ export type Database = {
           p_participants: number
           p_preferred_contact: Database["public"]["Enums"]["contact_method"]
           p_service_id: string
+          p_set_variation?: boolean
           p_special_requests: string
           p_start_at: string
+          p_variation_id?: string
         }
         Returns: {
           booking_id: string

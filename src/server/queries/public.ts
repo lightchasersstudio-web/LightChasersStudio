@@ -16,7 +16,7 @@ export type PublicService = Tables<"services"> & { variations: Variation[] };
 
 // RLS shows anon only live variations of live packages.
 const SERVICE_SELECT =
-  "*, variations:service_variations(id, name, description, price_cents, inclusions, is_active, sort_order)";
+  "*, variations:service_variations(id, name, description, price_cents, inclusions, is_active, sort_order, duration_minutes, deposit_percent, regular_price_cents, group_name)";
 
 function withVariations<T extends { variations: Parameters<typeof liveVariations>[0] }>(
   row: T,

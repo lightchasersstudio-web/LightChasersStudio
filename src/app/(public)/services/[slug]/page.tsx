@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { bookingTotals, depositPercentFor, depositPercents } from "@/lib/booking/pricing";
 import { rescheduleFeeNotice } from "@/lib/booking/reschedule-fee";
-import { startingPriceCents } from "@/lib/booking/variations";
+import { depositRule, sharedDurationMinutes, startingPriceCents } from "@/lib/booking/variations";
 import { categoryLabel } from "@/lib/catalog";
 import { publicImageUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -87,13 +87,21 @@ async function ServiceDetail({ params }: Pick<PageProps<"/services/[slug]">, "pa
   const priceCents = startingPriceCents(service);
   const bookLink = packageBookHref(service);
   // Same rule as create_booking() for the package (or its cheapest variation) on its own.
-  const { deposit: depositCents } = bookingTotals({
-    packageCents: priceCents,
-    addOnsCents: 0,
-    vatPercent: settings.vat_percent,
-    fixedDepositCents: service.deposit_cents,
-    depositPercent: depositPercentFor(service.deposit_group, depositPercents(settings)),
-  });
+  // The smallest deposit that holds a date: the package's, or its cheapest option's
+  // (each option can have its own down payment %). Same rule as create_booking().
+  const packagePercent = depositPercentFor(service.deposit_group, depositPercents(settings));
+  const depositFor = (cents: number, variation: (typeof service.variations)[number] | null) =>
+    bookingTotals({
+      packageCents: cents,
+      addOnsCents: 0,
+      vatPercent: settings.vat_percent,
+      ...depositRule(service, variation, packagePercent),
+    }).deposit;
+  const depositCents = hasVariations
+    ? Math.min(...service.variations.map((v) => depositFor(v.price_cents, v)))
+    : depositFor(service.price_cents, null);
+  // One length for every option (or the package's), else each card shows its own.
+  const lengthMinutes = sharedDurationMinutes(service);
 
   return (
     <>
@@ -139,10 +147,7 @@ async function ServiceDetail({ params }: Pick<PageProps<"/services/[slug]">, "pa
             )}
 
             <dl
-              className={cn(
-                "mt-6 grid gap-3",
-                service.duration_minutes !== null ? "grid-cols-2" : "max-w-xs",
-              )}
+              className={cn("mt-6 grid gap-3", lengthMinutes !== null ? "grid-cols-2" : "max-w-xs")}
             >
               <div className="rounded-2xl border bg-card p-4">
                 <dt className="text-sm text-muted-foreground">
@@ -153,14 +158,14 @@ async function ServiceDetail({ params }: Pick<PageProps<"/services/[slug]">, "pa
                   <dd className="text-xs text-muted-foreground">+ {settings.vat_percent}% VAT</dd>
                 )}
               </div>
-              {service.duration_minutes !== null && (
+              {lengthMinutes !== null && (
                 <div className="rounded-2xl border bg-card p-4">
                   <dt className="flex items-center gap-1 text-sm text-muted-foreground">
                     <ClockIcon className="size-3.5" aria-hidden />
                     Session
                   </dt>
                   <dd className="font-heading text-2xl font-semibold">
-                    {formatDuration(service.duration_minutes)}
+                    {formatDuration(lengthMinutes)}
                   </dd>
                 </div>
               )}

@@ -50,6 +50,8 @@ const monthSlotsSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   excludeBookingId: z.uuid().optional(),
   addOnIds: z.array(z.uuid()).max(20).default([]),
+  // The chosen variation, for its own length.
+  variationId: z.uuid().optional(),
 });
 
 /** Free times for staff: any package, ignoring the notice period and booking window. */
@@ -57,11 +59,12 @@ export async function getAdminMonthSlots(input: unknown): Promise<ActionResult<M
   return adminAction(
     monthSlotsSchema,
     input,
-    async ({ serviceId, month, excludeBookingId, addOnIds }, ctx) => {
+    async ({ serviceId, month, excludeBookingId, addOnIds, variationId }, ctx) => {
       const days = await loadMonthAvailability(ctx.supabase, serviceId, month, {
         staff: true,
         excludeBookingId,
         addOnIds,
+        variationId,
       });
       return days ? ok(toPayload(days)) : fail("Package not found.");
     },
@@ -72,26 +75,10 @@ export async function getAdminMonthSlots(input: unknown): Promise<ActionResult<M
  * Staff book a client in. admin_create_booking is service-role only, so it runs
  * through the admin client after adminAction() has confirmed the caller is an admin.
  */
-/** The chosen variation's id and name, if it belongs to the package (hidden ones allowed). */
-async function staffVariation(serviceId: string, variationId: string | null) {
-  if (!variationId) return { ok: true as const, variation: null };
-  const { data, error } = await createAdminClient()
-    .from("service_variations")
-    .select("id, name")
-    .eq("id", variationId)
-    .eq("service_id", serviceId)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? { ok: true as const, variation: data } : { ok: false as const };
-}
-
 const VARIATION_GONE = "That option isn't part of this package any more. Pick another.";
 
 export async function createAdminBooking(input: unknown): Promise<ActionResult<{ id: string }>> {
   return adminAction(adminBookingSchema, input, async (v, ctx) => {
-    const chosen = await staffVariation(v.serviceId, v.variationId);
-    if (!chosen.ok) return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
-
     const { data, error } = await createAdminClient()
       .rpc("admin_create_booking", {
         p_full_name: v.fullName,
@@ -111,10 +98,15 @@ export async function createAdminBooking(input: unknown): Promise<ActionResult<{
         p_payment_reference: v.payment?.reference ?? "",
         p_admin_id: ctx.admin.userId,
         p_add_ons: v.addOns,
+        // The variation's length, down payment % and name come from the database.
+        p_variation_id: v.variationId ?? undefined,
       })
       .single();
     if (error) {
       const code = bookingErrorCode(error.message);
+      if (code === "variation_unavailable") {
+        return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
+      }
       if (code === "outside_business_hours" || code === "blackout_date") {
         return fail(
           code === "blackout_date"
@@ -131,18 +123,10 @@ export async function createAdminBooking(input: unknown): Promise<ActionResult<{
       throw error;
     }
 
-    if (chosen.variation) {
-      const { error: variationError } = await createAdminClient()
-        .from("bookings")
-        .update({ variation_id: chosen.variation.id, variation_name: chosen.variation.name })
-        .eq("id", data.booking_id);
-      if (variationError) throw variationError;
-    }
-
     await audit(ctx, "booking.create", "booking", data.booking_id, {
       reference: data.reference_code,
       consent: `admin-${CONSENT_VERSION}`,
-      ...(chosen.variation ? { variation: chosen.variation.name } : {}),
+      ...(v.variationId ? { variation_id: v.variationId } : {}),
     });
     const record = await loadBookingRecord({ id: data.booking_id });
     if (record) await notifyBookingConfirmed(record);
@@ -341,13 +325,9 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       .maybeSingle();
     if (beforeError) throw beforeError;
     if (!before) return fail("Booking not found.");
-    // A new option is checked against the package; an unchanged one (even if since
-    // deleted, leaving only its saved name) is left alone.
+    // Only a changed option is sent: an unchanged one (even if since deleted,
+    // leaving only its saved name) is kept by admin_update_booking.
     const variationChanged = (v.variationId ?? null) !== before.variation_id;
-    const chosen = variationChanged
-      ? await staffVariation(v.serviceId, v.variationId)
-      : { ok: true as const, variation: null };
-    if (!chosen.ok) return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
 
     // Moved to a new date or time: add the package's rescheduling fee as a line
     // on the booking (unless staff waived it), so it counts towards the balance.
@@ -386,10 +366,15 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
         p_contact_phone: v.phone,
         p_preferred_contact: v.preferredContact,
         p_messenger: v.messenger ?? "",
+        p_set_variation: variationChanged,
+        p_variation_id: v.variationId ?? undefined,
       })
       .single();
     if (error) {
       const code = bookingErrorCode(error.message);
+      if (code === "variation_unavailable") {
+        return fail(VARIATION_GONE, { variationId: [VARIATION_GONE] });
+      }
       if (code === "outside_business_hours" || code === "blackout_date") {
         return fail(
           code === "blackout_date"
@@ -404,17 +389,6 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       }
       if (error.code === PG.check) return fail("Please check the client's name and phone.");
       throw error;
-    }
-
-    if (variationChanged) {
-      const { error: variationError } = await createAdminClient()
-        .from("bookings")
-        .update({
-          variation_id: chosen.variation?.id ?? null,
-          variation_name: chosen.variation?.name ?? null,
-        })
-        .eq("id", v.bookingId);
-      if (variationError) throw variationError;
     }
 
     // Moved with the fee: the client has used their one reschedule (studio policy 1.4).
@@ -441,7 +415,7 @@ export async function updateAdminBooking(input: unknown): Promise<ActionResult<{
       after: {
         start_at: v.startAt,
         service_id: v.serviceId,
-        variation: variationChanged ? (chosen.variation?.name ?? null) : before.variation_name,
+        package: record?.summary.serviceName ?? null,
         price_cents: record?.summary.priceCents ?? null,
         add_ons: addOns,
       },

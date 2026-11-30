@@ -178,6 +178,7 @@ export function AdminBookingForm({
         <ScheduleField
           form={form}
           addOnIds={timeAddOnIds(addOns, addOnCatalog)}
+          variationId={variationId}
           initialDate={initialDate}
           startInAnyTime={Boolean(initialTime)}
         />
