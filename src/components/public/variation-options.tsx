@@ -1,20 +1,18 @@
-"use client";
-
 import { CheckIcon, ClockIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
 import { bookHref } from "@/components/public/site-nav";
 import { Button } from "@/components/ui/button";
-import { onSale, variationGroups, type Variation } from "@/lib/booking/variations";
+import { onSale, type Variation } from "@/lib/booking/variations";
 import { cn } from "@/lib/utils";
 import { formatDuration } from "@/lib/utils/format";
 import { formatPeso } from "@/lib/utils/money";
 
 /**
- * The option cards, side by side (owner 2026-11-30: not stacked down the page).
- * Grouped options (e.g. Sports: Photo only / Video only / Photo & Video) show one
- * group at a time, picked with the buttons above; options without a group always show.
+ * The option cards, all side by side in one row (owner 2026-11-30: a flex row, not
+ * stacked down the page). When they don't fit, the row scrolls sideways. A grouped
+ * option (e.g. Sports: Photo only / Video only / Photo & Video) shows its group on
+ * its card.
  */
 export function VariationOptions({
   slug,
@@ -27,61 +25,21 @@ export function VariationOptions({
   packageMinutes: number | null;
   variations: Variation[];
 }) {
-  const groups = variationGroups(variations);
-  const [group, setGroup] = useState<string | null>(groups[0] ?? null);
-  const shown = groups.length
-    ? variations.filter((v) => v.group_name === null || v.group_name === group)
-    : variations;
-
   return (
-    <div className="mt-8">
-      {groups.length > 1 && (
-        <div role="tablist" aria-label="Coverage" className="flex flex-wrap gap-2">
-          {groups.map((g) => {
-            const selected = g === group;
-            return (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls="variation-cards"
-                onClick={() => setGroup(g)}
-                className={cn(
-                  "min-h-11 rounded-full border px-5 text-sm font-semibold transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  selected
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "bg-card hover:border-primary",
-                )}
-              >
-                {g}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {/* Phones: swipe sideways. Wider screens: the options in a row, side by side. */}
-      <ul
-        id="variation-cards"
-        role={groups.length > 1 ? "tabpanel" : undefined}
-        aria-label={group ?? undefined}
-        className={cn(
-          "-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pt-3 pb-4",
-          "sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] sm:overflow-visible sm:px-0",
-          groups.length > 1 && "mt-3",
-        )}
-      >
-        {shown.map((v) => (
-          <VariationCard
-            key={v.id}
-            variation={v}
-            slug={slug}
-            serviceName={serviceName}
-            packageMinutes={packageMinutes}
-          />
-        ))}
-      </ul>
-    </div>
+    <ul
+      aria-label={`${serviceName} options`}
+      className="-mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pt-3 pb-4 sm:mx-0 sm:px-0"
+    >
+      {variations.map((v) => (
+        <VariationCard
+          key={v.id}
+          variation={v}
+          slug={slug}
+          serviceName={serviceName}
+          packageMinutes={packageMinutes}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -98,7 +56,12 @@ function VariationCard({
 }) {
   const minutes = v.duration_minutes ?? packageMinutes;
   return (
-    <li className="flex w-[80%] shrink-0 animate-in snap-center flex-col rounded-3xl border bg-card p-5 duration-300 fade-in hover:border-terracotta/40 hover:shadow-lg sm:w-auto">
+    <li className="flex w-[80%] max-w-80 shrink-0 snap-start flex-col rounded-3xl border bg-card p-5 transition-shadow hover:border-terracotta/40 hover:shadow-lg sm:w-72">
+      {v.group_name && (
+        <span className="mb-2 self-start rounded-full bg-secondary px-3 py-0.5 text-xs font-semibold text-secondary-foreground">
+          {v.group_name}
+        </span>
+      )}
       <h3 className="font-heading text-xl font-semibold">{v.name}</h3>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
         <span>
