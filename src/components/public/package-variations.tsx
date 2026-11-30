@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SectionHeading } from "@/components/public/section-heading";
 import { bookHref } from "@/components/public/site-nav";
 import { Reveal } from "@/components/shared/reveal";
+import { ScrollIntoViewOnHash } from "@/components/shared/scroll-into-view-on-hash";
 import { Button } from "@/components/ui/button";
 import { onSale, variationGroups, type Variation } from "@/lib/booking/variations";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,7 @@ export function PackageVariations({
       aria-labelledby="variations-title"
       className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20 sm:px-6"
     >
+      <ScrollIntoViewOnHash id="variations" />
       <Reveal>
         <SectionHeading
           id="variations-title"
