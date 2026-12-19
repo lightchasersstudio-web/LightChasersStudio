@@ -2,6 +2,8 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Shoot day on the Today page (Studio Policy 1.3, 2.3, 2.5, 3.9): ID, the two
  * inspections, the balance and the security deposit. Runs against the DEV
@@ -13,11 +15,7 @@ const password = process.env.E2E_ADMIN_PASSWORD;
 test.skip(!email || !password, "set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD");
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test("today: tick the steps, take the balance and the deposit, give the deposit back", async ({

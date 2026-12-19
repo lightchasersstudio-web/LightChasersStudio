@@ -2,6 +2,8 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Admin calendar + booking a client in, against the DEV Supabase project.
  * Needs a (temporary) admin: E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD.
@@ -15,11 +17,7 @@ test.describe.configure({ mode: "serial" });
 test.skip(!email || !password, "set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD");
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test("book a client in from a free time on the calendar, share it, take payment, cancel", async ({

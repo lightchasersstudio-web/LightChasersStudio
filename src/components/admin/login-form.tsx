@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/browser";
-import { safeAdminRedirect } from "@/lib/utils/safe-redirect";
+import { ADMIN_MFA_PATH, safeAdminRedirect } from "@/lib/utils/safe-redirect";
 import { loginSchema, type LoginInput } from "@/lib/validations/auth";
 import { signOut } from "@/server/actions/auth";
 
@@ -19,7 +19,8 @@ const noopSubscribe = () => () => {};
 /**
  * Signs in from the browser so Supabase Auth's per-IP rate limiting applies to
  * the real client IP (a server action would funnel every attempt through the
- * server's IP). Admin status is then enforced server-side by the (protected) gate.
+ * server's IP). Then /admin/mfa asks for the authenticator code; admin status
+ * is enforced server-side by the (protected) gate.
  */
 export function LoginForm() {
   const router = useRouter();
@@ -52,7 +53,9 @@ export function LoginForm() {
       );
       return;
     }
-    router.replace(safeAdminRedirect(searchParams.get("next")));
+    // Step two: the authenticator code (or setting it up the first time).
+    const next = safeAdminRedirect(searchParams.get("next"));
+    router.replace(`${ADMIN_MFA_PATH}?next=${encodeURIComponent(next)}`);
     router.refresh();
   }
 

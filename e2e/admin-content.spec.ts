@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Phase 3 admin flows against the DEV Supabase project. Every test cleans up
  * what it creates. Needs an admin account:
@@ -18,11 +20,7 @@ const PNG = Buffer.from(
 );
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test.beforeEach(async ({ page }) => signIn(page));

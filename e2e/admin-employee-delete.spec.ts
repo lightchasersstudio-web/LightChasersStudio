@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Employees → Delete / Deleted / Restore and the History section, against the
  * DEV Supabase project. Needs an admin account and the service role key.
@@ -89,11 +91,7 @@ test.afterAll(async () => {
 });
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test("history, delete (records kept), deleted list, restore", async ({ page }) => {

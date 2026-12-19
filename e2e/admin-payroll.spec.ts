@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Payroll against the DEV Supabase project: payslips from the time record, a
  * change showing at once, printing saving them. Needs an admin login and the service role key (it adds its own
@@ -88,11 +90,7 @@ test.afterAll(async ({}, testInfo) => {
 });
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test("payroll: payslips follow the time record, printing saves them", async ({

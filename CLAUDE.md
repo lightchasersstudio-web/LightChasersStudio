@@ -85,6 +85,7 @@ npm run db:types       # regenerate src/types/database.types.ts from the linked 
 npm run test:db        # DB tests (RLS, create_booking, overlap) against DATABASE_URL_TEST; skipped if unset
 npm run admin:create -- owner@example.com "Full Name" owner   # create/promote an admin (service role, .env.local)
 npm run admin:reset-password -- owner@example.com             # forgotten password: prints a new temporary one
+npm run admin:reset-two-step -- owner@example.com             # lost phone: turns off two-step sign-in until they set it up again
 npm run data:clean-tests              # remove E2E test rows from the DEV db (-- --all-bookings wipes all dev bookings; refuses non-dev)
 ```
 
@@ -107,6 +108,7 @@ Supabase runs as a **hosted dev project**, not locally (no Docker on this machin
   2. `src/app/(admin)/admin/(protected)/layout.tsx` runs `requireAdmin()` inside `<Suspense>` and renders children only after it passes.
   3. **Every admin page calls `requireAdmin()`, and every admin server action calls `assertAdmin()`** (both in `src/server/auth.ts`, using `getClaims()` plus a lookup in `admin_profiles`). Layouts don't re-run on client navigation, so the page and action checks are mandatory.
 - New admin pages go under `(protected)/`, and their nav entries go in `src/components/admin/admin-nav.ts`. On phones the admin has a bottom tab bar (`MobileTabBar` in `admin-shell.tsx`: Home, Today, Calendar, Bookings, Menu → the sidebar sheet); sticky bottom bars (e.g. Save) use `bottom-[calc(var(--admin-tabbar,0px)+1rem)]` so they sit above it. The login page lives outside `(protected)` to avoid a redirect loop.
+- **Two-step sign-in** (owner request 2026-12-10, migration `20261210000100`): admins need an authenticator-app code (Supabase TOTP) after the password. A session counts as admin only at `aal2`: `lookupAdmin` returns `needs-code` at `aal1` (`requireAdmin` redirects to `/admin/mfa`, `assertAdmin` returns null), `proxy.ts` sends `aal1` sessions to `/admin/mfa?next=`, and `is_admin()` in Postgres requires `auth.jwt()->>'aal' = 'aal2'` (so RLS and storage policies refuse password-only sessions; the own-row `admin_profiles` policy still works). `/admin/mfa` (`TwoStepGate` in `two-step-sign-in.tsx`, outside `(protected)`) sets the app up the first time (QR + typed key) or asks for the code; Account → "Two-step sign-in" moves it to a new phone (`ReplaceAuthenticator`). Audited as `account.two_step_on/_changed`. Lost phone: `npm run admin:reset-two-step -- email` (removes the factors; next sign-in sets up again). DB tests' `actAs` sends `aal2` by default. E2E admin specs sign in through `e2e/admin-sign-in.ts` and need `E2E_ADMIN_TOTP_SECRET` (and `E2E_OWNER_TOTP_SECRET`): the setup key shown under "Can't scan?".
 - Login runs in the browser (`signInWithPassword`) so that Supabase's per-IP rate limit sees the real client IP. Post-login redirects go through `safeAdminRedirect()`, which only allows `/admin` paths. Non-admin sessions are sent to `/admin/login?error=forbidden`, which offers a sign-out button.
 - Supabase clients in `src/lib/supabase/`:
   - `server.ts`: cookie-based, acts as the user, so RLS applies.
