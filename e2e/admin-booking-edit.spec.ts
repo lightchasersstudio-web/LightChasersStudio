@@ -2,6 +2,8 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Changing a booking after it's made, and the owner-only delete. Runs against
  * the DEV project with temporary accounts:
@@ -11,13 +13,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 test.describe.configure({ mode: "serial" });
 
-async function signIn(page: Page, email: string, password: string) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
-}
+const signIn = signInAdmin;
 
 /** A staff booking far ahead (a different day per project), returns to its page. */
 async function staffBooking(page: Page, name: string, daysAhead: number) {

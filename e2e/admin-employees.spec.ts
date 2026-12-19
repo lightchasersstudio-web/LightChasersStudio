@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Payroll → Employees against the DEV Supabase project. Needs an admin account
  * (E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD). Employees can't be deleted in the
@@ -23,11 +25,7 @@ const PNG = Buffer.from(
 );
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test.beforeEach(async ({ page }) => signIn(page));

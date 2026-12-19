@@ -17,10 +17,13 @@ export const ACTIVITY_KINDS = {
     label: "Hours & settings",
     entities: ["business_settings", "availability_rules", "blackout_dates"],
   },
+  account: { label: "Sign-in", entities: ["account"] },
 } as const;
 export type ActivityKind = keyof typeof ACTIVITY_KINDS;
 
 const SIMPLE: Record<string, string> = {
+  "account.two_step_on": "Turned on two-step sign-in",
+  "account.two_step_changed": "Moved two-step sign-in to a new authenticator",
   "booking.delete": "Deleted a booking",
   "booking.student_id_accepted": "Accepted a student ID",
   "booking.student_id_rejected": "Rejected a student ID",

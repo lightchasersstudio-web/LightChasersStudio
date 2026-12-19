@@ -33,9 +33,12 @@ async function inRollback(fn: (c: PoolClient) => Promise<void>) {
   }
 }
 
-/** Switch the current transaction to a Supabase API role (optionally as a user). */
-async function actAs(c: PoolClient, role: DbRole, userId?: string) {
-  const claims = JSON.stringify({ role, ...(userId ? { sub: userId } : {}) });
+/**
+ * Switch the current transaction to a Supabase API role (optionally as a user).
+ * Signed-in users default to a finished two-step sign-in (aal2), like a real admin.
+ */
+async function actAs(c: PoolClient, role: DbRole, userId?: string, aal: "aal1" | "aal2" = "aal2") {
+  const claims = JSON.stringify({ role, ...(userId ? { sub: userId, aal } : {}) });
   await c.query("select set_config('request.jwt.claims', $1, true)", [claims]);
   await c.query("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ""]);
   await c.query(`set local role ${role}`);
@@ -271,6 +274,37 @@ describe.skipIf(!url)("database (RLS + booking rules)", () => {
           "select id from public.clients where email = 'ana@example.com'",
         );
         expect(client.rows).toHaveLength(1);
+      });
+    });
+
+    it("an admin signed in with only a password (aal1) reaches no admin data", async () => {
+      await inRollback(async (c) => {
+        const s = await setupFixtures(c);
+        const adminId = crypto.randomUUID();
+        await c.query("insert into auth.users (id, email) values ($1, 'admin@test.local')", [
+          adminId,
+        ]);
+        await c.query("insert into public.admin_profiles (user_id, role) values ($1, 'owner')", [
+          adminId,
+        ]);
+        await actAs(c, "service_role");
+        await book(c, s.portrait, manila(10, 10));
+
+        await actAs(c, "authenticated", adminId, "aal1");
+        expect((await c.query("select public.is_admin() as yes")).rows[0].yes).toBe(false);
+        const own = await c.query("select id from public.bookings where service_id = $1", [
+          s.portrait,
+        ]);
+        expect(own.rows).toHaveLength(0);
+        // Their own profile row stays readable, so the app can ask for the code.
+        const profile = await c.query("select role from public.admin_profiles where user_id = $1", [
+          adminId,
+        ]);
+        expect(profile.rows).toEqual([{ role: "owner" }]);
+
+        await c.query("reset role");
+        await actAs(c, "authenticated", adminId, "aal2");
+        expect((await c.query("select public.is_admin() as yes")).rows[0].yes).toBe(true);
       });
     });
 
