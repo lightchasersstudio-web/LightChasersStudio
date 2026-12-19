@@ -4,6 +4,7 @@ import { summaryDays, summaryPeople, type BookingSummary } from "@/lib/booking/b
 import { asCancelReason, type CancelReason } from "@/lib/booking/policy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BookingStatus } from "@/lib/booking/status";
+import { packageLabel } from "@/lib/booking/variations";
 
 export type { BookingStatus };
 
@@ -41,7 +42,7 @@ export async function loadBookingRecord(
   const query = supabase
     .from("bookings")
     .select(
-      "id, reference_code, status, start_at, end_at, has_end_time, contract_text, contract_accepted_at, contract_signed_name, policy_text, policy_accepted_at, location, price_cents, vat_cents, deposit_cents, hold_expires_at, needs_refund_review, cancelled_at, cancel_reason, rescheduled_at, contact_name, service:services(name, category, workshop_days, reschedule_fee_cents), add_ons:booking_add_ons(name, price_cents), attendees:booking_attendees(position, full_name, category, price_cents), client:clients(email), payments(amount_cents, status)",
+      "id, reference_code, status, start_at, end_at, has_end_time, contract_text, contract_accepted_at, contract_signed_name, policy_text, policy_accepted_at, location, price_cents, vat_cents, deposit_cents, hold_expires_at, needs_refund_review, cancelled_at, cancel_reason, rescheduled_at, contact_name, variation_name, service:services(name, category, workshop_days, reschedule_fee_cents), add_ons:booking_add_ons(name, price_cents), attendees:booking_attendees(position, full_name, category, price_cents), client:clients(email), payments(amount_cents, status)",
     );
   const [{ data, error }, settings] = await Promise.all([
     "id" in where
@@ -86,7 +87,7 @@ export async function loadBookingRecord(
         : null,
     summary: {
       reference: data.reference_code,
-      serviceName: data.service?.name ?? "Photo session",
+      serviceName: packageLabel(data.service?.name ?? "Photo session", data.variation_name),
       addOns: data.add_ons.map((a) => ({ name: a.name, priceCents: a.price_cents })),
       startAt: data.start_at,
       endAt: data.has_end_time ? data.end_at : null,
@@ -115,7 +116,7 @@ export async function listBookingsForEmail(email: string, limit = 10) {
     supabase
       .from("bookings")
       .select(
-        "reference_code, status, start_at, end_at, has_end_time, service:services(name), client:clients!inner(email)",
+        "reference_code, status, start_at, end_at, has_end_time, variation_name, service:services(name), client:clients!inner(email)",
       )
       .eq("client.email", email.trim().toLowerCase())
       .neq("status", "expired")
@@ -134,7 +135,7 @@ export async function listBookingsForEmail(email: string, limit = 10) {
     bookings: data.map((b) => ({
       reference: b.reference_code,
       status: b.status,
-      serviceName: b.service?.name ?? "Photo session",
+      serviceName: packageLabel(b.service?.name ?? "Photo session", b.variation_name),
       startAt: b.start_at,
       endAt: b.has_end_time ? b.end_at : null,
     })),

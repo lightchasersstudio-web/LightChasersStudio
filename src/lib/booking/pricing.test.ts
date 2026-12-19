@@ -27,6 +27,18 @@ describe("bookingTotals", () => {
     ).toEqual({ subtotal: 350_000, vat: 0, total: 350_000, deposit: 100_000 });
   });
 
+  it("never asks a fixed deposit above a cheaper variation's total", () => {
+    expect(
+      bookingTotals({
+        packageCents: 50_000,
+        addOnsCents: 0,
+        vatPercent: 0,
+        fixedDepositCents: 100_000,
+        depositPercent: 30,
+      }).deposit,
+    ).toBe(50_000);
+  });
+
   it("rounds VAT to the nearest centavo like Postgres round()", () => {
     // 12% of ₱333.33 = ₱39.9996 → ₱40.00
     expect(

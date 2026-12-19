@@ -13,7 +13,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { bookHref } from "@/components/public/site-nav";
+import { packageBookHref } from "@/components/public/site-nav";
 import { ShareButton } from "@/components/shared/share-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -218,7 +218,7 @@ function Lightbox({
                 className="order-last w-full bg-white text-black hover:bg-white/90 sm:order-none sm:w-auto"
               >
                 {photo.service ? (
-                  <Link href={bookHref(photo.service.slug)}>Book this package</Link>
+                  <Link href={packageBookHref(photo.service)}>Book this package</Link>
                 ) : (
                   <Link href={`/services#${photo.category}`}>
                     See {categoryLabel(photo.category)} packages

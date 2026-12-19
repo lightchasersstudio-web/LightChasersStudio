@@ -99,7 +99,15 @@ export function ServicesList({ services: initial }: { services: Service[] }) {
               </div>
               <p className="text-sm text-muted-foreground">{categoryLabel(service.category)}</p>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
-                <span className="font-semibold">{formatPeso(service.price_cents)}</span>
+                <span className="font-semibold">
+                  {liveCount(service) > 0 && "from "}
+                  {formatPeso(adminStartingPrice(service))}
+                </span>
+                {liveCount(service) > 0 && (
+                  <span className="text-muted-foreground">
+                    {liveCount(service)} variation{liveCount(service) === 1 ? "" : "s"}
+                  </span>
+                )}
                 {service.duration_minutes !== null && (
                   <span className="flex items-center gap-1 text-muted-foreground">
                     <ClockIcon className="size-3.5" aria-hidden />
@@ -165,4 +173,12 @@ function BookingTypeBadge({ value }: { value: string }) {
       <span className="sr-only">: {type.hint}</span>
     </Badge>
   );
+}
+
+const liveCount = (service: Service) => service.variations.filter((v) => v.is_active).length;
+
+/** The cheapest live variation, or the package's own price. */
+function adminStartingPrice(service: Service): number {
+  const live = service.variations.filter((v) => v.is_active);
+  return live.length > 0 ? Math.min(...live.map((v) => v.price_cents)) : service.price_cents;
 }

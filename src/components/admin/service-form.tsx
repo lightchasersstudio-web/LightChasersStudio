@@ -266,6 +266,11 @@ export function ServiceForm({ service }: { service?: Service }) {
                 inputMode="decimal"
                 placeholder="15000"
                 className="sm:max-w-[calc(50%-0.625rem)]"
+                description={
+                  service?.variations.some((v) => v.is_active)
+                    ? "Not used while the package has variations (below): clients pay the variation's price."
+                    : undefined
+                }
               />
               <SwitchField
                 control={control}

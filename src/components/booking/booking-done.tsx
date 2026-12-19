@@ -79,7 +79,10 @@ export function BookingDone({ reference, studioName }: { reference: string; stud
   }, [saved]);
 
   const when = event ? formatBookingWhen(event.startAt, event.endAt) : null;
-  const packageName = event?.title.split(" · ")[0] ?? null;
+  // The title is "<package>[ · <option>] · <studio>": drop only the studio name.
+  const packageName = event
+    ? event.title.slice(0, event.title.lastIndexOf(" · ")) || event.title
+    : null;
 
   // Remember it in this browser so "Find your booking" on the home page offers it.
   useEffect(() => {

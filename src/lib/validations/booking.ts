@@ -76,6 +76,9 @@ export const publicBookingSchema = z
     ...clientFields,
     ...shootFields,
     serviceId: z.uuid("Pick a package."),
+    // The package's variation ("" = none; required when the package has any, checked
+    // by the wizard and by create_booking).
+    variationId: z.uuid().or(z.literal("")).optional(),
     addOnIds: z.array(z.uuid()).max(20),
     startAt: z.iso.datetime({ offset: true, message: "Pick a date and time." }),
     turnstileToken: z.string().max(4096),

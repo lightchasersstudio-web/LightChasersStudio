@@ -27,12 +27,15 @@ export function ScheduleField<
   startInAnyTime,
   excludeBookingId,
   addOnIds = [],
+  variationId,
 }: {
   form: UseFormReturn<F, unknown, T>;
   initialDate?: string | null;
   startInAnyTime?: boolean;
   excludeBookingId?: string;
   addOnIds?: string[];
+  /** The chosen variation, whose own length decides the free times. */
+  variationId?: string;
 }) {
   const [anyTime, setAnyTime] = useState(Boolean(startInAnyTime));
   const [serviceId, date, time] = useWatch({
@@ -48,8 +51,9 @@ export function ScheduleField<
         month,
         excludeBookingId,
         addOnIds: addOnKey ? addOnKey.split(",") : [],
+        variationId: variationId || undefined,
       }),
-    [serviceId, excludeBookingId, addOnKey],
+    [serviceId, excludeBookingId, addOnKey, variationId],
   );
   const set = (name: "date" | "time", value: string) =>
     form.setValue(name as Path<F>, value as PathValue<F, Path<F>>, { shouldDirty: true });
@@ -75,7 +79,7 @@ export function ScheduleField<
       ) : (
         <Field data-invalid={Boolean(error)}>
           <SlotPicker
-            key={`${serviceId}:${addOnKey}`}
+            key={`${serviceId}:${variationId ?? ""}:${addOnKey}`}
             load={loadMonth}
             minMonth={format(now, "yyyy-MM")}
             maxMonth={format(addMonths(now, 24), "yyyy-MM")}

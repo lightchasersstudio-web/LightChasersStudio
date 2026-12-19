@@ -43,7 +43,7 @@ export default function BookPage({ searchParams }: PageProps<"/book">) {
 }
 
 async function Wizard({ searchParams }: Pick<PageProps<"/book">, "searchParams">) {
-  const [{ service: slug }, services, addOns, settings, policyText] = await Promise.all([
+  const [{ service: slug, variation }, services, addOns, settings, policyText] = await Promise.all([
     searchParams,
     listActiveServices(),
     listActiveAddOns(),
@@ -62,11 +62,16 @@ async function Wizard({ searchParams }: Pick<PageProps<"/book">, "searchParams">
     );
   }
   const initial = services.find((s) => s.slug === (Array.isArray(slug) ? slug[0] : slug));
+  // ?variation= from a variation's "Book" button, only if it's one of that package's.
+  const variationId = Array.isArray(variation) ? variation[0] : variation;
+  const initialVariation =
+    initial?.variations.find((v) => v.id === variationId) ??
+    (initial?.variations.length === 1 ? initial.variations[0] : undefined);
   return (
     // Keyed by the chosen package: Next keeps this page's client state between visits, and the
     // form only reads its starting values on mount, so a new "Book now" choice must remount it.
     <BookingWizard
-      key={initial?.id ?? "none"}
+      key={`${initial?.id ?? "none"}:${initialVariation?.id ?? ""}`}
       services={services.map(
         ({
           id,
@@ -81,6 +86,7 @@ async function Wizard({ searchParams }: Pick<PageProps<"/book">, "searchParams">
           duration_minutes,
           contract,
           reschedule_fee_cents,
+          variations,
         }) => ({
           id,
           slug,
@@ -93,11 +99,13 @@ async function Wizard({ searchParams }: Pick<PageProps<"/book">, "searchParams">
           deposit_group,
           booking_category,
           reschedule_fee_cents,
+          variations,
           ...contractForWizard(contract),
         }),
       )}
       addOns={addOns}
       initialServiceId={initial?.id ?? null}
+      initialVariationId={initialVariation?.id ?? null}
       businessName={settings.business_name}
       depositPercents={depositPercents(settings)}
       vatPercent={settings.vat_percent}

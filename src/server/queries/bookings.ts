@@ -11,6 +11,7 @@ import { asBookingCategory, type BookingCategory } from "@/lib/catalog";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { BUSINESS_TZ, tzDate } from "@/lib/utils/business-date";
+import { packageLabel } from "@/lib/booking/variations";
 
 export type CalendarBooking = {
   id: string;
@@ -41,7 +42,7 @@ export async function listBookingsForMonth(
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      "id, reference_code, status, start_at, end_at, blocked_until, hold_expires_at, contact_name, needs_refund_review, source, service:services(name, booking_category)",
+      "id, reference_code, status, start_at, end_at, blocked_until, hold_expires_at, contact_name, needs_refund_review, source, variation_name, service:services(name, booking_category)",
     )
     .lt("start_at", to)
     .gt("blocked_until", from)
@@ -69,7 +70,7 @@ export async function listBookingsForMonth(
       endAt: b.end_at,
       blockedUntil: b.blocked_until,
       contactName: b.contact_name,
-      serviceName: b.service?.name ?? "Session",
+      serviceName: packageLabel(b.service?.name ?? "Session", b.variation_name),
       bookingCategory: asBookingCategory(b.service?.booking_category),
       needsRefundReview: b.needs_refund_review,
       source: b.source,
@@ -132,7 +133,7 @@ export async function getBookingForAdmin(id: string) {
     supabase
       .from("bookings")
       .select(
-        "id, reference_code, status, source, service_id, start_at, end_at, has_end_time, contract_text, contract_accepted_at, contract_signed_name, policy_text, policy_accepted_at, sensitive_shoot, pets_or_messy, bts_opt_out, contact_name, contact_phone, preferred_contact, messenger, location, participants, special_requests, admin_notes, price_cents, vat_cents, deposit_cents, hold_expires_at, needs_refund_review, cancelled_at, cancel_reason, rescheduled_at, created_at, service:services(name, category, workshop_days, reschedule_fee_cents), add_ons:booking_add_ons(id, add_on_id, name, price_cents, created_at), attendees:booking_attendees(id, position, full_name, phone, address, category, price_cents, student_id_path, id_status, id_reviewed_at), client:clients(email), payments(id, provider, purpose, amount_cents, status, paid_at, reference, receipt_number, created_at), requests:booking_requests(id, preferred, message, status, created_at, resolved_at)",
+        "id, reference_code, status, source, service_id, start_at, end_at, has_end_time, contract_text, contract_accepted_at, contract_signed_name, policy_text, policy_accepted_at, sensitive_shoot, pets_or_messy, bts_opt_out, contact_name, contact_phone, preferred_contact, messenger, location, participants, special_requests, admin_notes, price_cents, vat_cents, deposit_cents, hold_expires_at, needs_refund_review, cancelled_at, cancel_reason, rescheduled_at, created_at, variation_id, variation_name, service:services(name, category, workshop_days, reschedule_fee_cents), add_ons:booking_add_ons(id, add_on_id, name, price_cents, created_at), attendees:booking_attendees(id, position, full_name, phone, address, category, price_cents, student_id_path, id_status, id_reviewed_at), client:clients(email), payments(id, provider, purpose, amount_cents, status, paid_at, reference, receipt_number, created_at), requests:booking_requests(id, preferred, message, status, created_at, resolved_at)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -165,7 +166,7 @@ export async function getBookingForAdmin(id: string) {
   return {
     ...data,
     email: data.client?.email ?? null,
-    serviceName: data.service?.name ?? "Session",
+    serviceName: packageLabel(data.service?.name ?? "Session", data.variation_name),
     vatPercent: settings.data.vat_percent,
     chargePrices: {
       cleaning_fee_cents: settings.data.cleaning_fee_cents,
@@ -189,7 +190,7 @@ export async function getBookingForAdmin(id: string) {
     })),
     summary: {
       reference: data.reference_code,
-      serviceName: data.service?.name ?? "Session",
+      serviceName: packageLabel(data.service?.name ?? "Session", data.variation_name),
       addOns: data.add_ons.map((a) => ({ name: a.name, priceCents: a.price_cents })),
       startAt: data.start_at,
       endAt: data.has_end_time ? data.end_at : null,
@@ -230,7 +231,7 @@ export type Dashboard = {
 };
 
 const DASHBOARD_FIELDS =
-  "id, reference_code, status, start_at, end_at, contact_name, needs_refund_review, hold_expires_at, service:services(name)";
+  "id, reference_code, status, start_at, end_at, contact_name, needs_refund_review, hold_expires_at, variation_name, service:services(name)";
 
 /** Counts and short lists for the admin home page (RLS: admins only). */
 export async function getDashboard(now: Date = new Date()): Promise<Dashboard> {
@@ -274,7 +275,7 @@ export async function getDashboard(now: Date = new Date()): Promise<Dashboard> {
     startAt: b.start_at,
     endAt: b.end_at,
     contactName: b.contact_name,
-    serviceName: b.service?.name ?? "Session",
+    serviceName: packageLabel(b.service?.name ?? "Session", b.variation_name),
     needsRefundReview: b.needs_refund_review,
   });
 
@@ -340,7 +341,7 @@ export type BookingRow = {
 };
 
 const ROW_FIELDS =
-  "id, reference_code, status, start_at, contact_name, contact_phone, price_cents, hold_expires_at, needs_refund_review, service:services(name), client:clients(email), payments(amount_cents, status)";
+  "id, reference_code, status, start_at, contact_name, contact_phone, price_cents, hold_expires_at, needs_refund_review, variation_name, service:services(name), client:clients(email), payments(amount_cents, status)";
 
 type RawRow = {
   id: string;
@@ -352,6 +353,7 @@ type RawRow = {
   price_cents: number;
   hold_expires_at: string | null;
   needs_refund_review: boolean;
+  variation_name: string | null;
   service: { name: string } | null;
   client: { email: string | null } | null;
   payments: { amount_cents: number; status: string }[];
@@ -370,7 +372,7 @@ function toRow(b: RawRow, now = Date.now()): BookingRow {
     contactName: b.contact_name,
     contactPhone: b.contact_phone,
     email: b.client?.email ?? null,
-    serviceName: b.service?.name ?? "Session",
+    serviceName: packageLabel(b.service?.name ?? "Session", b.variation_name),
     totalCents: b.price_cents, // already includes VAT
     paidCents: b.payments
       .filter((p) => p.status === "paid")

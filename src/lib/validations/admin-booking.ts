@@ -39,6 +39,8 @@ export type AddOnLineInput = z.input<typeof addOnLines>[number];
 export const adminBookingSchema = z
   .object({
     serviceId: z.uuid("Pick a package."),
+    // The package's variation ("" = none); its price fills in the price field.
+    variationId: z.uuid().or(z.literal("")).default(""),
     date: dateString,
     time: timeString,
     price: pesoString,
@@ -95,6 +97,7 @@ export const adminBookingSchema = z
   .transform((v) => {
     return {
       serviceId: v.serviceId,
+      variationId: v.variationId || null,
       startAt: businessDateTimeToIso(v.date, v.time),
       priceCents: v.price,
       fullName: v.fullName,
@@ -126,6 +129,8 @@ export const adminBookingEditSchema = z
   .object({
     bookingId: z.uuid(),
     serviceId: z.uuid("Pick a package."),
+    // The package's variation ("" = none); its price fills in the price field.
+    variationId: z.uuid().or(z.literal("")).default(""),
     date: dateString,
     time: timeString,
     price: pesoString,
@@ -151,6 +156,7 @@ export const adminBookingEditSchema = z
     addRescheduleFee: v.addRescheduleFee,
     bookingId: v.bookingId,
     serviceId: v.serviceId,
+    variationId: v.variationId || null,
     startAt: businessDateTimeToIso(v.date, v.time),
     packageCents: v.price,
     fullName: v.fullName,

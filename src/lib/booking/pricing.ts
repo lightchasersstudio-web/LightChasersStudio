@@ -1,7 +1,8 @@
 /**
  * Online booking price, mirroring create_booking (which recomputes it on the
  * server): VAT on package + add-ons is added on top, and the default deposit %
- * applies to the VAT-inclusive total. A package's fixed deposit stays fixed.
+ * applies to the VAT-inclusive total. A package's fixed deposit stays fixed (capped at the
+ * total, since a variation can cost less).
  * Workshops (`payInFull` set) pay half or the whole total instead.
  */
 export function bookingTotals(input: {
@@ -19,7 +20,8 @@ export function bookingTotals(input: {
   const total = subtotal + vat;
   const deposit =
     input.payInFull === undefined
-      ? (input.fixedDepositCents ?? Math.round((total * input.depositPercent) / 100))
+      ? // A fixed deposit never asks for more than a (cheaper) variation costs.
+        Math.min(input.fixedDepositCents ?? Math.round((total * input.depositPercent) / 100), total)
       : input.payInFull
         ? total
         : Math.round(total / 2);
