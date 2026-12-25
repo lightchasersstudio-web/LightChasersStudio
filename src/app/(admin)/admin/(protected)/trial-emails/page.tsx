@@ -10,7 +10,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/admin/page-header";
 import { ListSkeleton } from "@/components/admin/skeletons";
-import { MOCK_EMAIL_DIR } from "@/lib/email/send";
+import { gmailConfigured, MOCK_EMAIL_DIR } from "@/lib/email/send";
 import { paymentsMockEnabled } from "@/lib/payments/mock";
 import { BUSINESS_TZ } from "@/lib/utils/business-date";
 import { requireAdmin } from "@/server/auth";
@@ -25,7 +25,11 @@ export default function TrialEmailsPage() {
       <PageHeader
         eyebrow="trial mode"
         title="Emails (preview)"
-        description="What clients and the studio would receive. In trial mode nothing is sent; each email is saved here instead. Newest first."
+        description={
+          gmailConfigured()
+            ? "Emails now really go out from the studio Gmail, even in trial mode, so new ones aren't saved here. These are older previews, newest first."
+            : "What clients and the studio would receive. In trial mode nothing is sent; each email is saved here instead. Newest first."
+        }
       />
       <Suspense fallback={<ListSkeleton rows={3} />}>
         <Emails />

@@ -1,18 +1,27 @@
 "use client";
 
-import { ImagePlusIcon, Loader2Icon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import Image from "next/image";
-import { useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { UploadDropzone, type UploadStatus } from "@/components/admin/upload-dropzone";
 import { Button } from "@/components/ui/button";
-import { discardUpload, prepareImage, uploadImage } from "@/lib/images/prepare-image";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  discardUpload,
+  MAX_INPUT_BYTES,
+  prepareImage,
+  uploadImage,
+} from "@/lib/images/prepare-image";
+import { batchProgress, formatFileSize } from "@/lib/images/upload-progress";
 import { publicImageUrl, type PublicBucket } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 /**
  * Single-image picker: uploads straight to Storage (admin RLS) and reports the
  * new path; the parent form saves it. Replacing an unsaved upload discards it.
+ * The drop box shows the current image; drop or tap on it to replace it.
  * shortcut: an upload abandoned by leaving the page stays in the bucket; add a
  * cleanup job if that ever matters.
  */
@@ -35,84 +44,79 @@ export function ImageUploadField({
   label: string;
   invalid?: boolean;
 }) {
-  const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<UploadStatus | null>(null);
   const unsaved = useRef<string | null>(null);
+  const doneTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(doneTimer.current), []);
 
-  async function onFile(file: File | undefined) {
+  async function onFiles([file]: File[]) {
     if (!file) return;
-    setBusy(true);
     try {
-      const path = await uploadImage(bucket, folder, await prepareImage(file, maxEdge));
+      setStatus({
+        phase: "uploading",
+        progress: batchProgress(0, 1, "preparing"),
+        title: file.name,
+        detail: "Resizing…",
+      });
+      const prepared = await prepareImage(file, maxEdge);
+      const detail = `Uploading ${formatFileSize(prepared.blob.size)}…`;
+      const path = await uploadImage(bucket, folder, prepared, (sent) =>
+        setStatus({
+          phase: "uploading",
+          progress: batchProgress(0, 1, "sending", sent),
+          title: file.name,
+          detail,
+        }),
+      );
       if (unsaved.current) void discardUpload(bucket, [unsaved.current]);
       unsaved.current = path;
       onChange(path);
+      setStatus({
+        phase: "complete",
+        progress: 1,
+        title: file.name,
+        detail: "Uploaded! Save to keep it.",
+      });
+      doneTimer.current = window.setTimeout(() => setStatus(null), 1600);
     } catch (error) {
+      setStatus(null);
       toast.error(error instanceof Error ? error.message : "Upload failed.");
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
   return (
     <div className="space-y-3">
-      <div
-        className={cn(
-          "relative grid w-full max-w-sm place-items-center overflow-hidden rounded-2xl border-2 border-dashed bg-muted/50",
-          aspect,
-          invalid && "border-destructive",
-        )}
-      >
-        {value ? (
-          <Image
-            src={publicImageUrl(bucket, value)}
-            alt={label}
-            fill
-            sizes="(min-width: 640px) 384px, 100vw"
-            className="object-cover"
-          />
-        ) : (
-          <span className="flex flex-col items-center gap-2 p-6 text-center text-sm text-muted-foreground">
-            <ImagePlusIcon className="size-8 text-terracotta" aria-hidden />
-            No image yet
-          </span>
-        )}
-        {busy && (
-          <span className="absolute inset-0 grid place-items-center bg-background/70">
-            <Loader2Icon className="size-6 animate-spin" aria-hidden />
-            <span className="sr-only">Uploading…</span>
-          </span>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <input
-          ref={inputRef}
-          id={inputId}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/avif"
-          className="sr-only"
-          onChange={(e) => onFile(e.target.files?.[0])}
-          disabled={busy}
-          aria-label={value ? `Replace ${label}` : `Upload ${label}`}
-        />
+      <UploadDropzone
+        title={value ? `Replace ${label.toLowerCase()}` : `Upload ${label.toLowerCase()}`}
+        accept={ACCEPTED_IMAGE_TYPES}
+        maxBytes={MAX_INPUT_BYTES}
+        status={status}
+        onFiles={onFiles}
+        invalid={invalid}
+        className={cn("max-w-sm", aspect)}
+        preview={
+          value ? (
+            <Image
+              src={publicImageUrl(bucket, value)}
+              alt={label}
+              fill
+              sizes="(min-width: 640px) 384px, 100vw"
+              className="object-cover"
+            />
+          ) : undefined
+        }
+      />
+      {value && (
         <Button
           type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => inputRef.current?.click()}
+          variant="ghost"
+          disabled={status !== null}
+          onClick={() => onChange(null)}
         >
-          <ImagePlusIcon aria-hidden />
-          {value ? "Replace" : "Upload"}
+          <Trash2Icon aria-hidden />
+          Remove
         </Button>
-        {value && (
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => onChange(null)}>
-            <Trash2Icon aria-hidden />
-            Remove
-          </Button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

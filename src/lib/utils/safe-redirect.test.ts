@@ -22,6 +22,8 @@ describe("safeAdminRedirect", () => {
     "/services",
     "/administrator",
     "/admin/login",
+    "/admin/mfa",
+    "/admin/mfa?next=/admin",
     "admin",
   ])("falls back to /admin for %s", (input) => {
     expect(safeAdminRedirect(input)).toBe("/admin");

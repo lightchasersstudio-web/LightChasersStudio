@@ -7,24 +7,44 @@ import type { z } from "zod";
 
 import { SelectField, TextAreaField, TextField } from "@/components/admin/form-fields";
 import { handleResult } from "@/components/admin/form-utils";
+import { useUnsavedChangesWarning } from "@/components/admin/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
 import {
   adminNotesSchema,
   recordPaymentSchema,
   type RecordPaymentInput,
 } from "@/lib/validations/admin-booking";
+import { RECORDED_PROVIDERS } from "@/lib/payments/providers";
 import { recordPayment, saveAdminNotes } from "@/server/actions/admin-bookings";
 
-/** GCash or cash received outside the website (e.g. the balance on the day). */
-export function RecordPaymentForm({ bookingId }: { bookingId: string }) {
+/** GCash, Maya, bank transfer or cash received outside the website (e.g. the balance on the day). */
+export function RecordPaymentForm({
+  bookingId,
+  amount = "",
+  stacked = false,
+  onRecorded,
+}: {
+  bookingId: string;
+  /** Pre-filled amount, e.g. the balance on the day. */
+  amount?: string;
+  /** One field per line (in a pop-up). */
+  stacked?: boolean;
+  onRecorded?: () => void;
+}) {
   const form = useForm<RecordPaymentInput, unknown, z.output<typeof recordPaymentSchema>>({
     resolver: zodResolver(recordPaymentSchema),
-    defaultValues: { bookingId, provider: "gcash", amount: "", reference: "" },
+    defaultValues: { bookingId, provider: "gcash", amount, reference: "" },
   });
 
   async function onSubmit() {
-    if (handleResult(await recordPayment(form.getValues()), "Payment recorded.", form)) {
+    const result = await recordPayment(form.getValues());
+    const message =
+      result.ok && result.data.receiptEmailed
+        ? "Payment recorded. The receipt was emailed to the client."
+        : "Payment recorded.";
+    if (handleResult(result, message, form)) {
       form.reset({ bookingId, provider: "gcash", amount: "", reference: "" });
+      onRecorded?.();
     }
   }
 
@@ -32,16 +52,15 @@ export function RecordPaymentForm({ bookingId }: { bookingId: string }) {
     <form
       onSubmit={form.handleSubmit(onSubmit)}
       noValidate
-      className="grid gap-4 sm:grid-cols-[9rem_1fr_1fr_auto] sm:items-start"
+      className={
+        stacked ? "grid gap-4" : "grid gap-4 sm:grid-cols-[11rem_1fr_1fr_auto] sm:items-start"
+      }
     >
       <SelectField
         control={form.control}
         name="provider"
         label="Paid by"
-        options={[
-          { value: "gcash", label: "GCash" },
-          { value: "cash", label: "Cash" },
-        ]}
+        options={[...RECORDED_PROVIDERS]}
       />
       <TextField
         control={form.control}
@@ -51,7 +70,11 @@ export function RecordPaymentForm({ bookingId }: { bookingId: string }) {
         inputMode="decimal"
       />
       <TextField control={form.control} name="reference" label="Ref. no." placeholder="Optional" />
-      <Button type="submit" className="sm:mt-7" disabled={form.formState.isSubmitting}>
+      <Button
+        type="submit"
+        className={stacked ? undefined : "sm:mt-7"}
+        disabled={form.formState.isSubmitting}
+      >
         {form.formState.isSubmitting && <Loader2Icon className="animate-spin" aria-hidden />}
         Record payment
       </Button>
@@ -68,10 +91,12 @@ export function AdminNotesForm({ id, notes }: { id: string; notes: string | null
     resolver: zodResolver(adminNotesSchema),
     defaultValues: { id, notes: notes ?? "" },
   });
+  useUnsavedChangesWarning(form.formState.isDirty);
   return (
     <form
       onSubmit={form.handleSubmit(async () => {
-        handleResult(await saveAdminNotes(form.getValues()), "Notes saved.", form);
+        const values = form.getValues();
+        if (handleResult(await saveAdminNotes(values), "Notes saved.", form)) form.reset(values);
       })}
       noValidate
       className="space-y-3"

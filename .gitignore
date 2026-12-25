@@ -53,3 +53,6 @@ next-env.d.ts
 
 # trial-mode email previews (PAYMENTS_MOCK)
 .mock-emails/
+
+# Playwright MCP screenshots and logs from UI checks
+/.playwright-mcp/

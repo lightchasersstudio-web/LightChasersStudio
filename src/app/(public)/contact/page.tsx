@@ -16,9 +16,8 @@ import { socialLinks } from "@/components/public/site-footer";
 import { FacebookIcon } from "@/components/shared/facebook-icon";
 import { Sparkle } from "@/components/shared/sparkle";
 import { Button } from "@/components/ui/button";
-import { WEEKDAYS } from "@/lib/catalog";
-import { formatTime } from "@/lib/utils/format";
-import { messengerUrl } from "@/lib/utils/social";
+import { groupHours } from "@/lib/opening-hours";
+import { displayUrl, messengerUrl, studioMapsUrl } from "@/lib/utils/social";
 import { getOpeningHours, getPublicSettings } from "@/server/queries/public";
 
 export const metadata: Metadata = {
@@ -43,7 +42,7 @@ export default async function ContactPage() {
   const messenger = messengerUrl(facebook);
   const otherSocials = socialLinks(s).filter((l) => l.label !== "Facebook");
   const place = s.address ?? s.city;
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  const mapsUrl = studioMapsUrl(s);
 
   const channels = [
     s.email && {
@@ -115,9 +114,9 @@ export default async function ContactPage() {
 
           {facebook && (
             <div className="relative overflow-hidden rounded-[2rem] bg-panel p-7 text-panel-foreground shadow-xl sm:p-9">
-              <div className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-terracotta/30 blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-sage/25 blur-3xl" />
-              <Sparkle className="absolute top-7 right-8 size-5 text-terracotta" />
+              <div className="pointer-events-none absolute -top-16 -right-16 size-56 animate-float rounded-full bg-terracotta/30 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 animate-float rounded-full bg-sage/25 blur-3xl [animation-delay:-4s]" />
+              <Sparkle className="absolute top-7 right-8 size-5 animate-twinkle text-terracotta" />
               <div className="relative">
                 <span className="grid size-14 place-items-center rounded-full bg-panel-foreground text-panel">
                   <FacebookIcon className="size-7" />
@@ -130,7 +129,7 @@ export default async function ContactPage() {
                   what we&apos;ve been up to on our page.
                 </p>
                 <p className="mt-4 font-semibold break-all text-panel-foreground/90">
-                  {facebook.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                  {displayUrl(facebook)}
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   {messenger && (
@@ -190,7 +189,18 @@ export default async function ContactPage() {
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm text-muted-foreground">{label}</span>
-                      <span className="block font-semibold break-words">{value}</span>
+                      <span className="block font-semibold break-words">
+                        {/* Let an email wrap at the @ instead of mid-word ("…@gmai / l.com"). */}
+                        {value.includes("@") ? (
+                          <>
+                            {value.slice(0, value.indexOf("@"))}
+                            <wbr />
+                            {value.slice(value.indexOf("@"))}
+                          </>
+                        ) : (
+                          value
+                        )}
+                      </span>
                       <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-terracotta-ink">
                         {action}
                         <ArrowUpRightIcon className="size-3.5" aria-hidden />
@@ -249,17 +259,15 @@ export default async function ContactPage() {
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">Philippine time.</p>
             <dl className="mt-4 divide-y">
-              {hours.map(({ day, windows }) => (
-                <div key={day} className="flex justify-between gap-4 py-2.5">
-                  <dt className="font-semibold">{WEEKDAYS[day]}</dt>
+              {groupHours(hours).map(({ days, text }) => (
+                <div key={days} className="flex justify-between gap-4 py-2.5">
+                  <dt className="font-semibold">{days}</dt>
                   <dd
-                    className={windows.length ? "text-right" : "text-right text-muted-foreground"}
+                    className={
+                      text === "Closed" ? "text-right text-muted-foreground" : "text-right"
+                    }
                   >
-                    {windows.length
-                      ? windows
-                          .map((w) => `${formatTime(w.start)} – ${formatTime(w.end)}`)
-                          .join(", ")
-                      : "Closed"}
+                    {text}
                   </dd>
                 </div>
               ))}

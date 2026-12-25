@@ -2,6 +2,8 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAdmin } from "./admin-sign-in";
+
 /**
  * Admin calendar + booking a client in, against the DEV Supabase project.
  * Needs a (temporary) admin: E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD.
@@ -15,11 +17,7 @@ test.describe.configure({ mode: "serial" });
 test.skip(!email || !password, "set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD");
 
 async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(email!);
-  await page.getByLabel("Password").fill(password!);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await signInAdmin(page, email!, password!);
 }
 
 test("book a client in from a free time on the calendar, share it, take payment, cancel", async ({
@@ -60,7 +58,9 @@ test("book a client in from a free time on the calendar, share it, take payment,
   // Lands on the booking: confirmed, no email needed, cash recorded.
   await expect(page).toHaveURL(/\/admin\/bookings\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(page.getByText("Confirmed").first()).toBeVisible();
+  await expect(
+    page.getByText("Confirmed", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText(/Paid ₱500 of/)).toBeVisible();
   const reference = (await page
     .getByText(/^BK-\d{4}-[0-9A-F]{6}$/)
@@ -88,7 +88,9 @@ test("book a client in from a free time on the calendar, share it, take payment,
   await page.getByRole("button", { name: "Cancel booking" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel booking" }).click();
   await expect(page.getByText("Booking cancelled.")).toBeVisible();
-  await expect(page.getByText("Cancelled").first()).toBeVisible();
+  await expect(
+    page.getByText("Cancelled", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 test("calendar warns before booking outside opening hours", async ({ page }, testInfo) => {
